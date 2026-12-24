@@ -47,7 +47,7 @@ Problems the tests and checks caught, now fixed: the 1.0 build shipped without a
 - **Hardware details**: browsers do not expose CPU model, exact RAM, serial number or disk size. About This Mac labels these as unavailable rather than guessing.
 - **Storage** is per browser profile (IndexedDB). Clearing site data erases the virtual disk; use Settings ▸ Time Machine ▸ Export to back it up.
 - **Refraction** (light bending at the edge of glass) needs Chrome or Edge. Other browsers show the same glass with blur only.
-- **The drifting fog** needs WebGL 2. Without it, or with Reduce Motion or Low Power Mode on, the wallpaper is a still picture.
+- **The drifting fog** needs WebGL 2 and a graphics card. Without them, or with Reduce Motion or Low Power Mode on, the wallpaper is a still picture. On battery it settles after 20 seconds.
 - **Live window pictures** (the genie, minimised thumbnails, Space previews) need Chrome or Edge 157 or later. Older versions use a tilt animation and app icons.
 - **Python's `input()`** needs Chrome or Edge 137 or later.
 - **Visual Intelligence** reads text from Golden Gate's own windows. It can't read pages from other websites or text inside pictures.

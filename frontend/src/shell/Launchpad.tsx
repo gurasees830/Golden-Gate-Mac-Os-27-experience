@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useSystem, confirmDialog } from '../stores/system';
 import { useApps, launchableApps } from '../stores/apps';
@@ -76,13 +76,15 @@ export function Launchpad() {
   const PER_PAGE = COLS * rows;
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
 
+  useLayoutEffect(() => {
+    if (open) inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     setQ('');
     setPage(0);
     setJiggle(false);
     setCat('All');
-    setTimeout(() => inputRef.current?.focus(), 30);
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (jiggle) setJiggle(false);

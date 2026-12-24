@@ -197,11 +197,17 @@ export default function Safari({ win }: AppProps) {
     setEditing(false);
     addrRef.current?.blur();
   };
+  const typeAddress = useRef(false); // a new empty tab puts the insertion point in the address field
+  useLayoutEffect(() => {
+    if (!typeAddress.current) return;
+    typeAddress.current = false;
+    addrRef.current?.focus();
+  }, [active]);
   const newTab = (u = START) => {
     const t: Tab = { id: uid('tab'), history: [u], index: 0, title: titleFor(u), loading: false };
     setTabs((ts) => [...ts, t]);
     setActive(t.id);
-    if (u === START) setTimeout(() => addrRef.current?.focus(), 30);
+    typeAddress.current = u === START;
   };
   const rememberClosed = (t: Tab) => {
     if (t.history[t.index] !== START) setClosed((c) => [t, ...c].slice(0, 12));

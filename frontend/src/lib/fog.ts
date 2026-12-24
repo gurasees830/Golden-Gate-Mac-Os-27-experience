@@ -133,8 +133,13 @@ async function picture(url: string): Promise<ImageBitmap> {
 /** Sets up a canvas that covers the wallpaper. Resolves to null when the browser can't do it. */
 export async function paintFog(canvas: HTMLCanvasElement, file: string): Promise<FogPainter | null> {
   const look = LOOKS[file];
-  const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power' });
+  // Without a graphics card the browser would draw this on the processor and slow everything else
+  // down, so the picture stays still there. (The browser tests, which have no card, ask for it.)
+  const always = localStorage.getItem('gg.fog') === 'always';
+  const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: !always });
   if (!look || !gl) return null;
+  const card = String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+  if (!always && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) return null;
   let layers: ImageBitmap[];
   try {
     layers = await Promise.all(['solid', 'mask', 'tint'].map((k) => picture(`./wallpapers/live/${file}-${k}.webp`)));
@@ -150,6 +155,9 @@ export async function paintFog(canvas: HTMLCanvasElement, file: string): Promise
   }
   gl.bindAttribLocation(program, 0, 'p');
   gl.linkProgram(program);
+  // compiling can take a while on Windows: let it happen in the background
+  const parallel = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
+  while (parallel && !gl.isContextLost() && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) await new Promise((ok) => setTimeout(ok, 40));
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());

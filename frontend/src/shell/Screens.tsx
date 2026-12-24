@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Moon, RotateCcw, Power, Check, Lock } from 'lucide-react';
 import { useSystem } from '../stores/system';
 import { useSettings, hashPasscode, ACCENTS, type Accent } from '../stores/settings';
@@ -78,8 +78,9 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   });
-  useEffect(() => {
-    if (active) setTimeout(() => inputRef.current?.focus(), 50);
+  // at once, so the key that wakes the screen is also the first letter of the passcode
+  useLayoutEffect(() => {
+    if (active) inputRef.current?.focus();
   }, [active]);
 
   const submit = async () => {

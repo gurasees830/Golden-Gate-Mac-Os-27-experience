@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppWindow, Calculator, ClipboardList, Copy, FileText, Files, Globe, Mail, Search, Settings as Gear, Users, CalendarDays, CheckCircle2, X, Zap, Timer, Moon, Camera, Lock, LayoutGrid, Trash2, NotebookPen, CalendarPlus, ListPlus, Layers, FolderPlus, ScanSearch } from 'lucide-react';
 import { useSystem, type SpotlightMode } from '../stores/system';
 import { useSettings } from '../stores/settings';
@@ -109,14 +109,15 @@ export function Spotlight() {
   const hasMessages = useSiri((s) => !!s.chats.find((c) => c.id === chat)?.messages.length);
   useLiquid(panel, { edge: 16, bend: 18 }, shown);
 
-  useEffect(() => {
+  // before anything else can happen, so that no key pressed right after the shortcut gets lost
+  useLayoutEffect(() => {
     if (open) {
       setQ('');
       setSel(0);
       setOffset({ x: 0, y: 0 });
       setChat(null);
       setAttachment(null);
-      setTimeout(() => inputRef.current?.focus(), 10);
+      inputRef.current?.focus();
       void refreshAi();
       return;
     }

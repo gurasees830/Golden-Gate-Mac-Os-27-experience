@@ -161,6 +161,7 @@ test.describe('macOS 27 features', () => {
   });
 
   test('the fog in the wallpaper drifts, and rests while a window is open', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('gg.fog', 'always')); // test computers have no graphics card
     await bootToDesktop(page);
     test.skip(!(await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))), 'needs WebGL 2');
     await expect(page.locator('.desk-layer canvas[data-live-fog="on"]')).toBeAttached({ timeout: 20_000 });
