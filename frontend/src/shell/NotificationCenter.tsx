@@ -4,7 +4,7 @@ import { useNotifications } from '../stores/notifications';
 import { useSystem } from '../stores/system';
 import { useSettings } from '../stores/settings';
 import { appName } from '../lib/appRegistry';
-import { useLinger } from '../lib/presence';
+import { useDismiss, useLinger } from '../lib/presence';
 import { AppIcon } from '../icons/AppIcon';
 import { openApp } from './actions';
 import { UNIT, type WidgetKind } from '../stores/widgets';
@@ -193,8 +193,9 @@ export function NotificationCenter() {
     for (const n of items) m.set(n.appId, [...(m.get(n.appId) ?? []), n]);
     return [...m.entries()];
   }, [items]);
-  if (!shown) return null;
   const close = () => useSystem.getState().set({ notificationCenter: false });
+  useDismiss(open, '.nc', close);
+  if (!shown) return null;
   let i = 0;
   return (
     <div className="nc" data-open={open} role="dialog" aria-label="Notification Center" onPointerDown={(e) => e.stopPropagation()}>

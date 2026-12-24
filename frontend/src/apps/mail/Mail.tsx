@@ -7,7 +7,7 @@ import { useSettings } from '../../stores/settings';
 import { SearchField, EmptyState, Avatar } from '../../components/ui';
 import { uid } from '../../lib/persist';
 import { notify } from '../../stores/notifications';
-import { relativeDay } from '../../lib/format';
+import { relativeDay, plural } from '../../lib/format';
 import { pt } from '../../lib/screen';
 import { useSystem } from '../../stores/system';
 
@@ -106,7 +106,7 @@ export default function Mail({ win }: AppProps) {
         <TitleBar lights={false} showTitle={false} className="hairline-b !px-3 !gap-2">
           <div className="min-w-0 flex-1">
             <div className="font-bold text-[13px]">{BOXES.find((b) => b.id === box)?.label}</div>
-            <div className="text-[11px] muted">{list.length} messages{box === 'inbox' && count('inbox') ? `, ${count('inbox')} unread` : ''}</div>
+            <div className="text-[11px] muted">{plural(list.length, 'message')}{box === 'inbox' && count('inbox') ? `, ${count('inbox')} unread` : ''}</div>
           </div>
           <button className="tb-btn" data-no-drag aria-label="New message" onClick={() => newMessage()}><SquarePen size={16} /></button>
         </TitleBar>

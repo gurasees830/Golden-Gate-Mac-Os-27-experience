@@ -2215,6 +2215,14 @@ textarea.field {
 .login-ui {
   transition: opacity 0.22s, scale 0.5s var(--ease-out);
 }
+/* keeps the name and buttons readable over a bright wallpaper */
+.login-shade {
+  position: absolute;
+  inset: auto 0 0;
+  height: 48%;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.44), rgba(0, 0, 0, 0.2) 45%, transparent);
+  pointer-events: none;
+}
 .login-clock {
   transition: transform var(--spring-smooth-ms) var(--spring-smooth);
 }
@@ -2487,4 +2495,46 @@ textarea.field {
 }
 .row-link:active {
   background: var(--press);
+}
+
+/* App Store: the button on a coloured card */
+.hero-get .btn {
+  color: #0a66d8 !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* short screens: everything in Control Center stays above the Dock */
+@media (max-height: 780px) {
+  .cc {
+    grid-auto-rows: 58px;
+    gap: 9px;
+    width: 300px;
+  }
+  .cc-round {
+    width: 58px;
+    height: 58px;
+  }
+  .cc-mod {
+    border-radius: 23px;
+  }
+  .cc-dot {
+    width: 32px;
+    height: 32px;
+  }
+  .cc-mod.p-\[13px\] {
+    padding: 9px 10px;
+  }
+  .cc-mod.py-\[11px\] {
+    padding-block: 7px;
+  }
+}
+@media (max-height: 640px) {
+  .cc {
+    grid-auto-rows: 54px;
+    gap: 8px;
+  }
+  .cc-round {
+    width: 54px;
+    height: 54px;
+  }
 }

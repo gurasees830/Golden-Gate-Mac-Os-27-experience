@@ -230,6 +230,8 @@ export function Dock({ hidden: forceHidden }: { hidden?: boolean }) {
   const glass = useRef<HTMLDivElement>(null);
   useLiquid(glass, { edge: 14, bend: 20 });
   const tip = useRef<HTMLDivElement>(null);
+  const tipText = useRef(''); // the last label stays while the tip fades away
+  const [pressed, setPressed] = useState<string | null>(null); // no label over an icon that is jumping
   const mag = useRef(new Spring(0, springs.snappy, 0.003));
   const mouse = useRef(-1e6);
   const mounted = useRef(false);
@@ -537,7 +539,7 @@ export function Dock({ hidden: forceHidden }: { hidden?: boolean }) {
   const hidden = forceHidden || (ds.autohide && !revealed && !contextOpen && !drag && !fileDrag && !stack && !mission);
   const away = hidden ? base + 40 : 0;
   const hot = list.find((e) => e.id === hover);
-  const showTip = !!hot && hot.kind !== 'sep' && !drag && !contextOpen && !stack;
+  const showTip = !!hot && hot.kind !== 'sep' && hot.id !== pressed && !drag && !contextOpen && !stack;
 
   return (
     <>
@@ -556,6 +558,7 @@ export function Dock({ hidden: forceHidden }: { hidden?: boolean }) {
           mag.current.to(0);
           wake();
           setHover(null);
+          setPressed(null);
           if (ds.autohide) setTimeout(() => setRevealed(false), 250);
         }}
         onDragOver={(e) => e.preventDefault()}
@@ -582,7 +585,10 @@ export function Dock({ hidden: forceHidden }: { hidden?: boolean }) {
                 className="dock-icon"
                 role="button"
                 aria-label={label(entry)}
-                onPointerEnter={() => setHover(entry.id)}
+                onPointerEnter={() => {
+                  setHover(entry.id);
+                  setPressed((p) => (p === entry.id ? p : null));
+                }}
                 onPointerDown={(e) => {
                   if (e.button === 0 && entry.kind === 'app') startDrag(e, entry.id);
                 }}
@@ -593,7 +599,10 @@ export function Dock({ hidden: forceHidden }: { hidden?: boolean }) {
                     useSystem.getState().set({ mission: 'app' });
                   }
                 }}
-                onClick={() => click(entry)}
+                onClick={() => {
+                  setPressed(entry.id);
+                  click(entry);
+                }}
                 onContextMenu={(e) => context(e, entry, isRunning)}
               >
                 <div className="dock-jump">
@@ -609,7 +618,7 @@ export function Dock({ hidden: forceHidden }: { hidden?: boolean }) {
           );
         })}
         <div ref={tip} className="dock-tip" data-on={showTip} aria-hidden="true">
-          <span className="lg lg-tip">{label(hot)}</span>
+          <span className="lg lg-tip">{(tipText.current = label(hot) || tipText.current)}</span>
         </div>
       </div>
       {stack && <DockStack onClose={() => setStack(false)} />}

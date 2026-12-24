@@ -176,13 +176,13 @@ function Discover({ onOpen }: { onOpen: (id: string) => void }) {
           return (
             <div key={h.id} className="rounded-[16px] p-5 text-white relative overflow-hidden cursor-default min-h-[200px] flex flex-col" style={{ background: h.grad }} onClick={() => onOpen(h.id)}>
               <div className="text-[11px] font-bold opacity-80">{h.eyebrow}</div>
-              <div className="text-[20px] font-bold leading-tight mt-1 max-w-[85%]">{h.title}</div>
-              <div className="absolute right-[-20px] bottom-[-20px] opacity-90 rotate-[-12deg]">
-                <AppIcon id={h.id} size={130} />
+              <div className="text-[19px] font-bold leading-tight mt-1 max-w-[68%] relative z-10">{h.title}</div>
+              <div className="absolute right-[-30px] bottom-[42px] opacity-95 rotate-[-12deg]">
+                <AppIcon id={h.id} size={112} />
               </div>
-              <div className="mt-auto flex items-center gap-2 relative z-10" onClick={(e) => e.stopPropagation()}>
+              <div className="hero-get mt-auto flex items-center gap-2 relative z-10" onClick={(e) => e.stopPropagation()}>
                 <AppIcon id={h.id} size={36} />
-                <div className="text-[12.5px] font-semibold">{a.name}</div>
+                <div className="text-[12.5px] font-semibold flex-1 min-w-0 truncate">{a.name}</div>
                 <GetButton app={a} />
               </div>
             </div>

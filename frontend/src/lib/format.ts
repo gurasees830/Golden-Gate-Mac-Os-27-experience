@@ -69,7 +69,7 @@ export function isTextMime(mime: string) {
 }
 
 export function plural(n: number, word: string, pluralWord?: string) {
-  return `${n} ${n === 1 ? word : pluralWord ?? word + 's'}`;
+  return `${n.toLocaleString()} ${n === 1 ? word : pluralWord ?? `${word}s`}`;
 }
 
 export function clamp(v: number, a: number, b: number) {

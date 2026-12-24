@@ -137,14 +137,8 @@ html {
 [data-bold="true"] body {
   font-weight: 500;
 }
-input,
-textarea,
-button,
-select {
-  font: inherit;
-  color: inherit;
-  letter-spacing: inherit;
-}
+/* (Tailwind's base layer already makes controls inherit their font and colour. Repeating it here,
+   outside a layer, would silently beat every text-size, weight and colour utility on a control.) */
 button {
   cursor: default;
 }

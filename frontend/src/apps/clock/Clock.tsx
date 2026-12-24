@@ -82,14 +82,15 @@ function World() {
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
         {cities.map((z) => {
           const t = timeIn(z, now.getTime());
-          const diffH = Math.round((t.getTime() - timeIn(local, now.getTime()).getTime()) / 3600000);
-          const dayDiff = t.getDate() !== timeIn(local, now.getTime()).getDate() ? (diffH > 0 ? 'Tomorrow' : 'Yesterday') : 'Today';
+          const diffM = Math.round((t.getTime() - timeIn(local, now.getTime()).getTime()) / 900000) * 15;
+          const offset = `${Math.floor(Math.abs(diffM) / 60)}${diffM % 60 ? `:${String(Math.abs(diffM) % 60).padStart(2, '0')}` : ''}`;
+          const dayDiff = t.getDate() !== timeIn(local, now.getTime()).getDate() ? (diffM > 0 ? 'Tomorrow' : 'Yesterday') : 'Today';
           return (
             <div key={z} className="group card p-4 flex flex-col items-center gap-2 relative">
               <button className="absolute right-2 top-2 tb-btn opacity-0 group-hover:opacity-100" aria-label={`Remove ${z}`} onClick={() => set({ cities: cities.filter((c) => c !== z) })}><X size={13} /></button>
               <Analog d={t} />
               <div className="font-semibold">{z.split('/')[1].replace(/_/g, ' ')}</div>
-              <div className="text-[11.5px] muted">{dayDiff}, {diffH === 0 ? 'same time' : `${diffH > 0 ? '+' : ''}${diffH} hrs`}</div>
+              <div className="text-[11.5px] muted">{dayDiff}, {diffM === 0 ? 'same time' : `${diffM > 0 ? '+' : '−'}${offset} ${offset === '1' ? 'hr' : 'hrs'}`}</div>
               <div className="text-[18px] font-light tabular-nums">{t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !h24 })}</div>
             </div>
           );

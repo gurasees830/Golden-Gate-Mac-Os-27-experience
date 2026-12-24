@@ -429,7 +429,7 @@ export function WallpaperPane() {
   return (
     <>
       <div className="flex gap-4 items-center mb-5">
-        <div className="w-[160px] aspect-[16/10] rounded-[10px] bg-cover bg-center flex-none" style={{ backgroundImage: current ? `url(${thumbUrl(current.file ?? current.dynamic!.light)})` : undefined, background: wp.id.startsWith('color:') ? wp.id.slice(6) : undefined, boxShadow: '0 0 0 .5px var(--separator), 0 4px 14px rgba(0,0,0,.15)' }}>
+        <div className="w-[160px] aspect-[16/10] rounded-[10px] bg-cover bg-center flex-none" style={{ backgroundImage: current ? `url(${thumbUrl(current.file ?? current.dynamic!.light)})` : undefined, backgroundColor: wp.id.startsWith('color:') ? wp.id.slice(6) : undefined, boxShadow: '0 0 0 .5px var(--separator), 0 4px 14px rgba(0,0,0,.15)' }}>
           {wp.id.startsWith('custom:') && nodes[wp.id.slice(7)] && <div className="w-full h-full rounded-[10px] overflow-hidden grid place-items-center"><FileIcon node={nodes[wp.id.slice(7)]} size={90} /></div>}
         </div>
         <div className="flex-1">

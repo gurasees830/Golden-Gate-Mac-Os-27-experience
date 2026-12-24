@@ -68,6 +68,8 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      deployed: ${{ steps.can.outputs.go }}
     env:
       SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GB29 }}
       HAS_KEYS: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY != '' && secrets.VITE_YOUTUBE_API_KEY != '' }}
@@ -112,9 +114,15 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      # deployed by this run: the live files must be the very ones that were built and tested above
+      - uses: actions/download-artifact@v7
+        if: needs.deploy.outputs.deployed == 'true'
+        with:
+          name: dist
+          path: frontend/dist
       - name: The live site is this commit, file by file
         # allows ten minutes for a deployment from your own computer
-        run: node scripts/verify-live.mjs "$SITE_URL" "$GITHUB_SHA" --wait 600
+        run: node scripts/verify-live.mjs "$SITE_URL" "$GITHUB_SHA" --wait 600 --dist dist
       - run: npm ci --no-audit --no-fund
       - name: The new features work on the live site
         run: npx playwright test e2e/live.spec.ts

@@ -267,16 +267,16 @@ export function showDesktopToggle() {
   if (ws.windows.some((w) => !w.minimized && !w.hidden && !w.fullscreen && w.space === ws.space)) sys.set({ showDesktop: true, mission: null });
 }
 
-/** Open Siri in Spotlight, optionally with something to talk about and a first question. */
 /** Open or close Spotlight in its plain search mode. */
 export function toggleSpotlight() {
   const sys = useSystem.getState();
-  sys.set(sys.spotlight ? { spotlight: false } : { spotlight: true, spotlightMode: 'search', siriAttachment: null, siriPrompt: null, activeMenu: null, contextMenu: null, controlCenter: false, launchpad: false });
+  sys.set(sys.spotlight ? { spotlight: false } : { spotlight: true, spotlightMode: 'search', siriAttachment: null, siriPrompt: null, activeMenu: null, contextMenu: null, controlCenter: false, notificationCenter: false, launchpad: false });
 }
 
+/** Open Siri in Spotlight, optionally with something to talk about and a first question. */
 export function openSiri(attachment?: SiriAttachment | null, prompt?: string) {
   if (!useSettings.getState().siri.enabled) return openSettings('siri');
-  useSystem.getState().set({ spotlight: true, spotlightMode: 'siri', siriAttachment: attachment ?? null, siriPrompt: prompt ?? null, activeMenu: null, contextMenu: null, controlCenter: false, launchpad: false, mission: null });
+  useSystem.getState().set({ spotlight: true, spotlightMode: 'siri', siriAttachment: attachment ?? null, siriPrompt: prompt ?? null, activeMenu: null, contextMenu: null, controlCenter: false, notificationCenter: false, launchpad: false, mission: null });
 }
 
 export function missionControl(kind: 'all' | 'app' = 'all') {

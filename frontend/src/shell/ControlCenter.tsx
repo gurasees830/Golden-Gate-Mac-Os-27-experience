@@ -4,7 +4,7 @@ import { useSettings, type FocusMode } from '../stores/settings';
 import { useSystem } from '../stores/system';
 import { useMedia, currentTrackName } from '../stores/media';
 import { useBattery } from '../lib/battery';
-import { useLinger } from '../lib/presence';
+import { useDismiss, useLinger } from '../lib/presence';
 import { WifiGlyph, BatteryGlyph } from '../icons/Glyphs';
 import { SiriGlyph } from '../apps/siri/Conversation';
 import { openApp, openSettings, openSiri, takeScreenshot, toggleBrowserFullscreen } from './actions';
@@ -80,6 +80,7 @@ function Panel({ open }: { open: boolean }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [open, expand, set]);
+  useDismiss(open, '.cc', () => set({ controlCenter: false }), false);
   const n = s.network;
   const focus = FOCUS.find((f) => f.id === s.focus.active);
   const track = currentTrackName();

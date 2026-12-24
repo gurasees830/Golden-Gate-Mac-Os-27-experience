@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { LayoutGrid, ChevronLeft, ChevronRight, RotateCw, Plus, X, Share, PanelLeft, Star, BookOpen, History as HistoryIcon, Shield, ExternalLink, Download, Lock, Globe } from 'lucide-react';
@@ -174,6 +174,10 @@ export default function Safari({ win }: AppProps) {
   useEffect(() => {
     if (!editing) setAddr(url === START ? '' : url);
   }, [url, editing]);
+  // select the address before anything can be typed over it
+  useLayoutEffect(() => {
+    if (editing) addrRef.current?.select();
+  }, [editing]);
 
   const updateTab = (id: string, fn: (t: Tab) => Tab) =>
     setTabs((ts) => {
@@ -345,11 +349,10 @@ export default function Safari({ win }: AppProps) {
               value={editing ? addr : url === START ? '' : url.startsWith('golden-gate://') ? titleFor(url) : displayHost(url)}
               placeholder="Search or enter website name"
               className="text-center focus:text-left"
-              onFocus={(e) => {
+              onFocus={() => {
                 setEditing(true);
                 setAddr(url === START ? '' : url);
                 justFocused.current = true;
-                setTimeout(() => e.target.select(), 0);
               }}
               onMouseUp={(e) => {
                 // first click selects the whole address, as in Safari

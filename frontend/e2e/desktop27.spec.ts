@@ -138,4 +138,22 @@ test.describe('macOS 27 features', () => {
     await page.keyboard.press('Enter');
     await expect(focused(page).locator('.xterm-rows')).toContainText('still running');
   });
+
+  test('everything fits on a small laptop screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 633 });
+    await bootToDesktop(page);
+    const dockTop = (await page.locator('.dock-glass').boundingBox())!.y;
+    await page.getByRole('button', { name: 'Control Center' }).click();
+    await page.waitForTimeout(600);
+    const edit = (await page.getByRole('button', { name: 'Edit Controls' }).boundingBox())!;
+    expect(edit.y + edit.height).toBeLessThan(dockTop);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('F4');
+    await page.waitForTimeout(900);
+    const dots = (await page.locator('.lp-dots').boundingBox())!;
+    const icons = await page.locator('.lp-app').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).filter((r) => r.left < innerWidth).map((r) => r.bottom));
+    expect(icons.length).toBeGreaterThan(10);
+    expect(Math.max(...icons)).toBeLessThanOrEqual(dots.y + 4);
+    expect(dots.y + dots.height).toBeLessThan(633);
+  });
 });

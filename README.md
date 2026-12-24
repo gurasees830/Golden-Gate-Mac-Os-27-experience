@@ -132,14 +132,18 @@ The run only turns green when the live site really has what you pushed. Check it
 node frontend/scripts/verify-live.mjs https://golden-gate-os-gb29.web.app $(git rev-parse HEAD)
 ```
 
-**One-time setup.** GitHub needs permission to deploy, and your two API keys so that Maps and YouTube search keep working:
+**One-time setup**, on the computer you deploy from:
 
-```bash
-cd frontend
-firebase init hosting:github     # creates the FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GB29 secret; answer No to its workflow questions
-gh secret set VITE_YOUTUBE_API_KEY
-gh secret set VITE_GOOGLE_MAPS_API_KEY
-```
+1. Let GitHub deploy to Firebase. Run this, choose this repository and answer **No** to the questions about workflows:
+
+   ```bash
+   cd frontend
+   firebase init hosting:github
+   ```
+
+   It creates a service account for Hosting and saves its key as the secret `FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GB29`. If it also writes `firebase-hosting-*.yml` files into `.github/workflows`, delete them: `deploy.yml` already does that job.
+
+2. Give GitHub your two API keys, so that Maps and YouTube search keep working. `gh secret set -f .env.local` copies them from your file, or add `VITE_YOUTUBE_API_KEY` and `VITE_GOOGLE_MAPS_API_KEY` by hand under [Settings ▸ Secrets ▸ Actions](https://github.com/gurasees830/Golden-Gate-Mac-Os-27-experience/settings/secrets/actions).
 
 Until that is done the workflow doesn't deploy. It waits ten minutes for you to deploy from your computer instead, then checks the live site the same way:
 

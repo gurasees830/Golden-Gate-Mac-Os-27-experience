@@ -104,6 +104,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
     <div className="absolute inset-0 overflow-hidden" onPointerDown={() => setActive(true)}>
       <Wallpaper blur={active && !leaving ? 24 : 0} dim={active && !leaving ? 0.12 : 0.05} />
       <div className="login-ui absolute inset-0">
+      <div className="login-shade" />
       <div className="login-clock absolute top-[9%] inset-x-0 flex justify-center" style={{ transform: active ? 'scale(.82) translateY(-30px)' : undefined }}>
         <BigClock />
       </div>
@@ -144,7 +145,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
           </form>
         )}
         {active && !needsPass && (
-          <button className="h-[30px] px-5 rounded-full border-0 text-[13px] text-white" style={{ background: 'rgba(255,255,255,.22)', backdropFilter: 'blur(20px)' }} onClick={() => void submit()}>
+          <button className="h-[30px] px-5 rounded-full border-0 text-[13px] font-medium text-white" style={{ background: 'rgba(255,255,255,.2)', backdropFilter: 'blur(20px) saturate(1.3) brightness(.78)', boxShadow: 'inset 0 0 0 .5px rgba(255,255,255,.4)' }} onClick={() => void submit()}>
             {mode === 'locked' ? 'Unlock' : 'Log In'} <ArrowRight size={12} className="inline -mt-[2px]" />
           </button>
         )}
@@ -160,7 +161,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
             { label: 'Shut Down', icon: <Power size={18} />, run: () => { set({ power: 'shuttingdown' }); setTimeout(() => set({ power: 'off' }), 1000); } },
           ].map((b) => (
             <button key={b.label} className="flex flex-col items-center gap-1 border-0 bg-transparent text-white/90" onClick={b.run}>
-              <span className="w-[38px] h-[38px] rounded-full grid place-items-center" style={{ background: 'rgba(255,255,255,.2)', backdropFilter: 'blur(20px)' }}>
+              <span className="w-[38px] h-[38px] rounded-full grid place-items-center" style={{ background: 'rgba(255,255,255,.2)', backdropFilter: 'blur(20px) saturate(1.3) brightness(.78)' }}>
                 {b.icon}
               </span>
               {b.label}

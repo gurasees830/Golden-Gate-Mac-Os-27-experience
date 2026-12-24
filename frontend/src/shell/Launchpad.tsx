@@ -6,14 +6,14 @@ import { useSettings } from '../stores/settings';
 import { AppIcon } from '../icons/AppIcon';
 import { SearchField } from '../components/ui';
 import { openApp } from './actions';
-import { pt } from '../lib/screen';
+import { deskSize, pt } from '../lib/screen';
 import type { AppDefinition } from '../types';
 import { Wallpaper } from './Wallpaper';
 import { useLinger } from '../lib/presence';
 
 const COLS = 7;
-const ROWS = 5;
-const PER_PAGE = COLS * ROWS;
+/** As many rows as fit between the search field and the page dots. */
+const rowsFor = (h: number) => Math.max(2, Math.min(5, Math.floor((h - 236) / 126)));
 
 export async function uninstallApp(app: AppDefinition) {
   const { showDialog } = await import('../stores/system');
@@ -66,6 +66,14 @@ export function Launchpad() {
 
   const categories = useMemo(() => ['All', ...[...new Set(apps.map((a) => a.category))].sort()], [apps]);
   const filtered = apps.filter((a) => (cat === 'All' || a.category === cat) && (!q || a.name.toLowerCase().includes(q.toLowerCase())));
+  const [rows, setRows] = useState(() => rowsFor(deskSize().h));
+  useEffect(() => {
+    const on = () => setRows(rowsFor(deskSize().h));
+    on();
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, [open]);
+  const PER_PAGE = COLS * rows;
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
 
   useEffect(() => {
@@ -209,7 +217,7 @@ export function Launchpad() {
           </div>
           {filtered.length === 0 && <div className="absolute inset-0 grid place-items-center text-[15px] opacity-80">No Results</div>}
         </div>
-        <div className="flex gap-[9px] pb-[110px] pt-2" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="lp-dots flex gap-[9px] mb-[88px] pt-2" onPointerDown={(e) => e.stopPropagation()}>
           {pages > 1 &&
             Array.from({ length: pages }, (_, i) => (
               <button key={i} aria-label={`Page ${i + 1}`} className="w-[8px] h-[8px] rounded-full border-0 p-0" style={{ background: i === page ? '#fff' : 'rgba(255,255,255,.4)' }} onClick={() => setPage(i)} />
