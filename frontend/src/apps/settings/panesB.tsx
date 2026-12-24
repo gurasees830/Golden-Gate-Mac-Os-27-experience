@@ -437,9 +437,11 @@ export function WallpaperPane() {
           {current?.dynamic && <div className="text-[11.5px] muted mt-1">Dynamic: follows Light/Dark appearance{current.dynamic.golden ? ', or the time of day when Appearance is Auto' : ''}.</div>}
           <div className="flex items-center gap-2 mt-3">
             <Popup value={wp.fit} onChange={(v) => patch('wallpaper', { fit: v })} options={[{ value: 'fill', label: 'Fill Screen' }, { value: 'fit', label: 'Fit to Screen' }, { value: 'center', label: 'Center' }]} />
-            <label className="flex items-center gap-2 text-[12px]">
-              <Toggle small on={wp.animated} onChange={(v) => patch('wallpaper', { animated: v })} /> Animate fog
-            </label>
+            {wp.id.startsWith('gg') && (
+              <label className="flex items-center gap-2 text-[12px]">
+                <Toggle small on={wp.animated} onChange={(v) => patch('wallpaper', { animated: v })} /> Moving fog
+              </label>
+            )}
           </div>
         </div>
         <button className="btn" onClick={addPhoto}>

@@ -18,6 +18,7 @@ import { linkLabel, signalBars, useNetwork } from '../lib/network';
 import { LiveActivities } from './LiveActivities';
 import { SiriGlyph } from '../apps/siri/Conversation';
 import { openSiri } from './actions';
+import { keepFocus } from './keyboardFocus';
 
 function MenuTitle({ id, children, bold, onOpen }: { id: string; children: ReactNode; bold?: boolean; onOpen?: () => void }) {
   const active = useSystem((s) => s.activeMenu);
@@ -150,6 +151,7 @@ export function MenuBar({ hidden }: { hidden?: boolean }) {
     <div
       role="menubar"
       aria-label="Menu bar"
+      onMouseDown={keepFocus}
       className="menubar absolute top-0 inset-x-0 z-[9000] flex items-center text-[13px] select-none"
       onPointerEnter={() => setHovering(true)}
       onPointerLeave={() => setHovering(false)}

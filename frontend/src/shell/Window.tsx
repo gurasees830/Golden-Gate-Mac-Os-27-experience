@@ -15,6 +15,7 @@ import { mods } from '../lib/keys';
 import { glide, registerWindow } from './stage';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useDockTiles } from './dockTiles';
+import { useKeyboardFocus } from './keyboardFocus';
 
 /**
  * Fallback genie for browsers that can't hand us a picture of the window: compositor-friendly 3D
@@ -74,6 +75,7 @@ function WindowImpl({ win, focused }: { win: WindowState; focused: boolean }) {
   const firstRender = useRef(true);
 
   useLayoutEffect(() => registerWindow(win.id, ref.current!), [win.id]);
+  useKeyboardFocus(ref, focused && !win.minimized && !win.hidden);
 
   // The glass blur is switched off while a window moves: blurring a moving layer repaints it every frame.
   const animRef = useRef(false);

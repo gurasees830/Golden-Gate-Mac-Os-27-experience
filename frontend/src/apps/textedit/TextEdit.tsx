@@ -143,6 +143,7 @@ export default function TextEdit({ win }: AppProps) {
       ) : (
         <textarea
           ref={ta}
+          data-first
           aria-label="Document"
           className="flex-1 w-full resize-none border-0 outline-none px-10 py-6 scroll selectable"
           style={{ fontFamily: font, fontSize: size, fontWeight: bold ? 700 : 400, textAlign: align, whiteSpace: wrap ? 'pre-wrap' : 'pre', background: 'var(--bg)', color: 'var(--text)', lineHeight: 1.5 }}

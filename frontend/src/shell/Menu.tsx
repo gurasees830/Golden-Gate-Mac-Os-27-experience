@@ -3,6 +3,7 @@ import { ChevronRight, Check } from 'lucide-react';
 import type { MenuItem } from '../types';
 import { useSettings } from '../stores/settings';
 import { deskSize } from '../lib/screen';
+import { keepFocus } from './keyboardFocus';
 
 export function formatShortcut(sc: string, style: 'mac' | 'pc' = useSettings.getState().keyboard.symbols): string {
   const parts = sc.toLowerCase().split('+');
@@ -122,7 +123,7 @@ export function MenuList({ items, onDone, className = '', style, keys = true, st
   }, [keys, items]);
 
   return (
-    <div className={`menu-panel anim-pop ${className}`} style={style} role="menu" onContextMenu={(e) => e.preventDefault()} onPointerLeave={() => openSub == null && setHot(null)}>
+    <div className={`menu-panel anim-pop ${className}`} style={style} role="menu" onMouseDown={keepFocus} onContextMenu={(e) => e.preventDefault()} onPointerLeave={() => openSub == null && setHot(null)}>
       {items.map((it, i) => {
         if (it.separator) return <div key={i} className="menu-sep" />;
         const enabled = usable(it);

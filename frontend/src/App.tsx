@@ -17,6 +17,7 @@ import { NotificationCenter, Banners } from './shell/NotificationCenter';
 import { ContextMenuLayer, DialogLayer, DndGhost, ShortcutsPanel, Toast } from './shell/Overlays';
 import { QuickLook } from './shell/QuickLook';
 import { VisualIntelligence } from './shell/VisualIntelligence';
+import { WritingTools } from './shell/WritingTools';
 import { BootScreen, LoginScreen, Onboarding, PowerOverlay, Screensaver } from './shell/Screens';
 import { useShortcuts } from './shell/useShortcuts';
 import { useSystemTicker } from './shell/useSystemTicker';
@@ -125,6 +126,7 @@ function DesktopShell({ entering }: { entering: boolean }) {
       <Banners />
       <WidgetGallery />
       <VisualIntelligence />
+      <WritingTools />
       <QuickLook />
       <ShortcutsPanel />
       <DndGhost />

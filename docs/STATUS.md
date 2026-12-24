@@ -7,8 +7,8 @@ Golden Gate is a browser-based macOS-inspired desktop simulator. This page recor
 | Area | How it was checked |
 |---|---|
 | Type safety | `tsc -b` with `strict: true`, 0 errors |
-| Unit tests | `npm test`, 53 passing: Siri's understanding of requests, spring physics, Mission Control layout, widget placement, data detection, calculator, shell, date parser, virtual file system, window lifecycle, UI controls |
-| Browser tests | `npm run test:e2e`, 21 passing in Chrome against the production build. They cover glass blur (measured on real pixels), Mission Control and Spaces, the genie, Siri timers, offline start, widgets, Visual Intelligence, keyboard menus, icon styles, Stage Manager, full screen, locking, Python with input and files, stopping a program, and the original eight |
+| Unit tests | `npm test`, 58 passing: Siri's understanding of requests, Writing Tools' rules, spring physics, Mission Control layout, widget placement, data detection, calculator, shell, date parser, virtual file system, window lifecycle, UI controls |
+| Browser tests | `npm run test:e2e`, 24 passing in Chrome against the production build. They cover glass blur (measured on real pixels), the drifting fog, small screens, Mission Control and Spaces, the genie, Siri timers, offline start, widgets, Visual Intelligence, Writing Tools, keyboard menus, icon styles, Stage Manager, full screen, locking, Python with input and files, stopping a program, and the original eight |
 | Production CSS | `scripts/check-build.mjs` fails the build if a glass surface loses its blur |
 | Published site | `scripts/verify-live.mjs` compares the live site with the build, file by file, after every deployment |
 
@@ -19,7 +19,7 @@ Problems the tests and checks caught, now fixed: the 1.0 build shipped without a
 - **Backend**: the Spring Boot service and its JUnit tests are written but were not compiled or run, because the build environment could not reach Maven Central. Run `mvn test` in `backend/` before relying on it.
 - **Docker images** were not built for the same reason.
 - **Live web content**: the test browser had no internet access. YouTube playback, Google Maps, real web pages in Safari, live weather, and Siri's Wikipedia and dictionary answers were not exercised in this round.
-- **On-device AI**: open questions, summaries and translations use the AI built into Chrome. The test browser has the interface but no model, so only the fallbacks were tested.
+- **On-device AI**: open questions, summaries, translations and full rewrites use the AI built into Chrome. The test browser has the interface but no model, so only the fallbacks were tested.
 - **Python packages**: Python itself, modules, files, input and numpy were tested. Charts with matplotlib, and pandas, could not be downloaded in the test environment.
 - **Speed on real hardware**: tests ran on a computer without a graphics card, so frame rates were not measured.
 
@@ -47,11 +47,13 @@ Problems the tests and checks caught, now fixed: the 1.0 build shipped without a
 - **Hardware details**: browsers do not expose CPU model, exact RAM, serial number or disk size. About This Mac labels these as unavailable rather than guessing.
 - **Storage** is per browser profile (IndexedDB). Clearing site data erases the virtual disk; use Settings ▸ Time Machine ▸ Export to back it up.
 - **Refraction** (light bending at the edge of glass) needs Chrome or Edge. Other browsers show the same glass with blur only.
+- **The drifting fog** needs WebGL 2. Without it, or with Reduce Motion or Low Power Mode on, the wallpaper is a still picture.
 - **Live window pictures** (the genie, minimised thumbnails, Space previews) need Chrome or Edge 157 or later. Older versions use a tilt animation and app icons.
 - **Python's `input()`** needs Chrome or Edge 137 or later.
 - **Visual Intelligence** reads text from Golden Gate's own windows. It can't read pages from other websites or text inside pictures.
+- **Writing Tools** without the browser's model works from rules. It fixes common slips, not every mistake, and Rewrite is unavailable.
 - **Siri** understands the requests listed in the Siri app. It isn't Apple's Siri and has no access to Apple services.
-- **Not implemented**: iCloud, Continuity, real printing, real video calling between users, Apple Pay, multiple displays, Writing Tools.
+- **Not implemented**: iCloud, Continuity, real printing, real video calling between users, Apple Pay, multiple displays.
 
 ## Features that need credentials or services
 
@@ -67,4 +69,4 @@ Problems the tests and checks caught, now fixed: the 1.0 build shipped without a
 
 ## Licensing of assets
 
-All wallpapers, icons, the system mark and sounds are original to this project. Featured YouTube videos are the Blender Foundation's Creative Commons open movies, played through YouTube's embed player. "macOS", "Safari", "Finder" and other Apple product names are used descriptively; the project is not affiliated with Apple.
+All wallpapers, icons, the system mark and sounds are original to this project. The Golden Gate pictures are ray-traced by `tools/golden-gate` from a model built from the bridge's published dimensions; the city, hills and fog are invented, not surveyed. Featured YouTube videos are the Blender Foundation's Creative Commons open movies, played through YouTube's embed player. "macOS", "Safari", "Finder" and other Apple product names are used descriptively; the project is not affiliated with Apple.

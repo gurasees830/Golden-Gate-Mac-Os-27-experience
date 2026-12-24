@@ -32,6 +32,9 @@ self.addEventListener('activate', (e) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => k.startsWith('gg-') && k !== CACHE && k !== RUNTIME).map((k) => caches.delete(k))))
+      // files that keep their name between versions, such as wallpapers, must be fetched afresh
+      .then(() => caches.open(RUNTIME))
+      .then(async (c) => Promise.all((await c.keys()).filter((r) => !new URL(r.url).pathname.includes('/assets/')).map((r) => c.delete(r))))
       .then(() => self.clients.claim()),
   );
 });

@@ -102,10 +102,10 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
 
   return (
     <div className="absolute inset-0 overflow-hidden" onPointerDown={() => setActive(true)}>
-      <Wallpaper blur={active && !leaving ? 24 : 0} dim={active && !leaving ? 0.12 : 0.05} />
+      <Wallpaper blur={0} dim={leaving ? 0 : 0.04} />
       <div className="login-ui absolute inset-0">
       <div className="login-shade" />
-      <div className="login-clock absolute top-[9%] inset-x-0 flex justify-center" style={{ transform: active ? 'scale(.82) translateY(-30px)' : undefined }}>
+      <div className="login-clock absolute top-[9%] inset-x-0 flex justify-center">
         <BigClock />
       </div>
       <div className="absolute bottom-[13%] inset-x-0 flex flex-col items-center gap-3 text-white">

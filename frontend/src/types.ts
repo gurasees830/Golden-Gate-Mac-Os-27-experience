@@ -46,6 +46,8 @@ export interface MenuItem {
 export interface MenuDef {
   title: string;
   items: MenuItem[];
+  /** For an Edit menu: add these to the usual editing commands instead of replacing them. */
+  extend?: boolean;
 }
 
 export type FsKind = 'folder' | 'file';

@@ -809,14 +809,6 @@ input[type="checkbox"].check:checked::after {
     transform: translateY(-12px);
   }
 }
-@keyframes gg-fog {
-  from {
-    transform: translateX(-4%);
-  }
-  to {
-    transform: translateX(4%);
-  }
-}
 @keyframes gg-blink {
   50% {
     opacity: 0;

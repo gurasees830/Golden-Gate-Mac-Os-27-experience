@@ -76,7 +76,7 @@ export default function Mail({ win }: AppProps) {
   useMenus(
     [
       { title: 'File', items: [{ label: 'New Message', shortcut: 'mod+n', action: () => newMessage() }] },
-      { title: 'Edit', items: [{ label: 'Find', shortcut: 'mod+f', action: () => searchRef.current?.focus() }] },
+      { title: 'Edit', extend: true, items: [{ label: 'Find', shortcut: 'mod+f', action: () => searchRef.current?.focus() }] },
       { title: 'Message', items: [{ label: 'Reply', shortcut: 'mod+r', disabled: !msg, action: () => reply() }, { label: 'Forward', shortcut: 'mod+shift+f', disabled: !msg, action: () => reply(true) }, { separator: true }, { label: msg?.read ? 'Mark as Unread' : 'Mark as Read', shortcut: 'mod+shift+u', disabled: !msg, action: () => msg && upsert({ ...msg, read: !msg.read }) }, { label: msg?.flagged ? 'Unflag' : 'Flag', shortcut: 'mod+shift+l', disabled: !msg, action: () => msg && upsert({ ...msg, flagged: !msg.flagged }) }, { label: 'Archive', shortcut: 'mod+ctrl+a', disabled: !msg, action: () => msg && (upsert({ ...msg, mailbox: 'archive' }), setSel(null)) }, { label: 'Move to Junk', disabled: !msg, action: () => msg && (upsert({ ...msg, mailbox: 'junk' }), setSel(null)) }, { label: 'Delete', shortcut: 'mod+backspace', disabled: !msg, action: () => del() }] },
       { title: 'Mailbox', items: [{ label: 'Erase Deleted Items…', action: () => set({ messages: messages.filter((m) => m.mailbox !== 'trash') }) }] },
     ],

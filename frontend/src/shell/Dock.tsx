@@ -19,6 +19,7 @@ import { dndState, dropAt } from '../lib/dnd';
 import { rememberTile, useDockTiles } from './dockTiles';
 import { DockStack } from './DockStack';
 import { poof } from './poof';
+import { keepFocus } from './keyboardFocus';
 
 type DockEntry = { kind: 'app'; id: string; pinned: boolean } | { kind: 'sep'; id: string } | { kind: 'min'; id: string; win: WindowState } | { kind: 'downloads'; id: string } | { kind: 'trash'; id: string };
 
@@ -545,6 +546,7 @@ export function Dock({ hidden: forceHidden }: { hidden?: boolean }) {
     <>
       <div
         ref={root}
+        onMouseDown={keepFocus}
         className={`dock dock-${ds.position}`}
         style={{ transform: ds.position === 'bottom' ? `translateY(${away}px)` : ds.position === 'left' ? `translateX(${-away}px)` : `translateX(${away}px)`, ['--dock-m' as string]: `${max}px`, ['--dock-b' as string]: `${base}px` }}
         onPointerMove={(e) => {

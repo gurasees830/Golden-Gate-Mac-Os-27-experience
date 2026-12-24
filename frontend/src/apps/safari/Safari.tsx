@@ -345,6 +345,7 @@ export default function Safari({ win }: AppProps) {
             {external && !editing ? <Lock size={12} className="flex-none opacity-60" /> : <Globe size={13} className="flex-none opacity-60" />}
             <input
               ref={addrRef}
+              data-first={url === START || undefined}
               aria-label="Address and search"
               value={editing ? addr : url === START ? '' : url.startsWith('golden-gate://') ? titleFor(url) : displayHost(url)}
               placeholder="Search or enter website name"

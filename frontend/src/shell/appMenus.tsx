@@ -4,6 +4,8 @@ import { useWindows } from '../stores/windows';
 import { useSystem } from '../stores/system';
 import { useFs, DESKTOP, HOME, DOCUMENTS, DOWNLOADS, APPLICATIONS } from '../stores/fs';
 import { useApps } from '../stores/apps';
+import { writeAtCursor } from './textMenu';
+import { writingMenu } from './WritingTools';
 import {
   aboutThisMac, confirmPower, emptyTrash, forceQuitDialog, lockScreen, openApp, openFile, openSettings, sleep, takeScreenshot, toggleBrowserFullscreen,
 } from './actions';
@@ -38,9 +40,21 @@ function editMenu(): MenuDef {
       },
       { label: 'Select All', shortcut: 'mod+a', action: exec('selectAll') },
       { separator: true },
+      ...(useSettings.getState().siri.enabled ? [writingMenu(writeAtCursor)] : []),
       { label: 'Emoji & Symbols', action: () => useSystem.getState().showToast('Use your computer’s emoji picker (Win + . on Windows, Ctrl ⌘ Space on a Mac).') },
     ],
   };
+}
+
+/** An app's own Edit menu, the standard one, or the standard one with the app's commands added. */
+function withEditing(own: MenuDef | undefined): MenuDef {
+  const usual = editMenu();
+  if (!own) return usual;
+  if (!own.extend) return own;
+  const items = usual.items.map((i) => (i.label && own.items.find((x) => x.label === i.label)) || i);
+  const more = own.items.filter((i) => i.label && !items.includes(i));
+  const after = items.findIndex((i) => i.label === 'Select All') + 1;
+  return { ...own, items: [...items.slice(0, after), ...(more.length ? [{ separator: true }, ...more] : []), ...items.slice(after)] };
 }
 
 function windowMenu(appId: AppId, winId: string | null): MenuDef {
@@ -162,7 +176,7 @@ export function buildMenus(appId: AppId, winId: string | null): MenuDef[] {
     const f = out[out.length - 1];
     if (!f.items.some((i) => i.label === 'Close Window')) f.items = [...f.items, { separator: true }, { label: 'Close Window', shortcut: 'mod+w', disabled: !winId, action: () => winId && void ws.close(winId) }];
   }
-  out.push(has('Edit') ? registered.find((m) => m.title === 'Edit')! : editMenu());
+  out.push(withEditing(registered.find((m) => m.title === 'Edit')));
   for (const m of registered) if (!['File', 'Edit', 'Window', 'Help'].includes(m.title)) out.push(m);
   if (!has('View'))
     out.splice(3, 0, {

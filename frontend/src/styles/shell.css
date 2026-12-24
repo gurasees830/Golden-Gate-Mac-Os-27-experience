@@ -2538,3 +2538,47 @@ textarea.field {
     height: 54px;
   }
 }
+
+/* ------------------------------------------------------------------ Writing Tools */
+.wt {
+  position: absolute;
+  z-index: 8700;
+  width: 440px;
+  padding: 14px 16px;
+  border-radius: 24px;
+  animation: gg-pop var(--spring-window-ms) var(--spring-window);
+  transition: top 0.2s var(--ease-out);
+}
+.wt-text {
+  max-height: 230px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--bg);
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+/* a wave of colour over the words while they are being worked on */
+.wt-text[data-working="true"] {
+  color: transparent;
+  background:
+    linear-gradient(100deg, var(--text-3) 32%, #f0509b 42%, #8d6bff 50%, #38b6ff 58%, var(--text-3) 68%) text,
+    var(--bg);
+  background-size: 300% 100%, auto;
+  animation: wt-wave 1.5s linear infinite;
+}
+@keyframes wt-wave {
+  from {
+    background-position: 100% 0, 0 0;
+  }
+  to {
+    background-position: 0% 0, 0 0;
+  }
+}
+.wt-text ins {
+  text-decoration: none;
+  background: linear-gradient(90deg, #f0509b, #8d6bff, #38b6ff) 0 100% / 100% 2px no-repeat;
+  padding-bottom: 1px;
+}

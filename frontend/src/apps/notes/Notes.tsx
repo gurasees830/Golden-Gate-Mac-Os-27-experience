@@ -111,7 +111,7 @@ export default function Notes({ win }: AppProps) {
   useMenus(
     [
       { title: 'File', items: [{ label: 'New Note', shortcut: 'mod+n', action: newNote }, { label: 'New Folder', shortcut: 'mod+shift+n', action: () => void newFolder() }, { separator: true }, { label: current?.pinned ? 'Unpin Note' : 'Pin Note', disabled: !current, action: () => current && upsert({ ...current, pinned: !current.pinned }) }, { label: 'Delete', shortcut: 'mod+backspace', disabled: !current, action: () => void deleteNote() }] },
-      { title: 'Edit', items: [{ label: 'Undo', shortcut: 'mod+z', action: () => exec('undo') }, { label: 'Redo', shortcut: 'mod+shift+z', action: () => exec('redo') }, { separator: true }, { label: 'Find', shortcut: 'mod+f', action: () => searchRef.current?.focus() }] },
+      { title: 'Edit', extend: true, items: [{ label: 'Undo', shortcut: 'mod+z', action: () => exec('undo') }, { label: 'Redo', shortcut: 'mod+shift+z', action: () => exec('redo') }, { separator: true }, { label: 'Find', shortcut: 'mod+f', action: () => searchRef.current?.focus() }] },
       {
         title: 'Format',
         items: [

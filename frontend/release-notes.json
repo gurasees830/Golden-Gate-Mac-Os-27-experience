@@ -4,6 +4,10 @@
     "text": "The glass now blurs and bends what is behind it. One slider in Appearance goes from Clear to Tinted, and app icons come in Default, Dark, Clear and Tinted."
   },
   {
+    "title": "A new Golden Gate",
+    "text": "The wallpaper is now a detailed 3D scene of the bridge by day, at sunset and at night. Its fog drifts on the Lock Screen and on an empty desktop."
+  },
+  {
     "title": "Mission Control, Spaces and Stage Manager",
     "text": "Press F3 to see every window, add desktops and drag windows between them. Swipe or press Ctrl+arrows to move along. Full-screen apps get a Space of their own."
   },
@@ -14,6 +18,10 @@
   {
     "title": "Visual Intelligence",
     "text": "Press Ctrl+Shift+6 and draw around anything on the screen to copy its text, translate it, or add it to Calendar and Contacts."
+  },
+  {
+    "title": "Writing Tools",
+    "text": "Right-click any text you can edit to proofread it, change its tone, shorten it or turn it into a list, then put the result in place."
   },
   {
     "title": "Desktop widgets",

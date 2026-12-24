@@ -33,7 +33,7 @@ export const TEMPLATES: Template[] = [
 `,
       'style.css': `:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: linear-gradient(135deg, #ff7a59, #c2185b); color: white; }
-main { text-align: center; }
+main { padding: 24px; text-align: center; }
 button { font: inherit; padding: .6em 1.2em; border: 0; border-radius: 999px; background: white; color: #c2185b; cursor: pointer; }
 `,
       'app.js': `const button = document.getElementById('count');

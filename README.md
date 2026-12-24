@@ -24,7 +24,7 @@
 
 Golden Gate is a **browser‑based desktop simulator** inspired by macOS 27. It has windows, a Dock, Mission Control, Siri, desktop widgets, a Terminal with real Python and more than 40 working apps. Everything runs inside your browser, in a tab or installed as an app of its own. Your files stay in the browser's own storage (IndexedDB), and nothing on your real computer changes unless you choose a file or folder to bring in.
 
-> It is an independent, open-source project and is **not affiliated with or endorsed by Apple**. No Apple artwork, wallpapers, icons or sounds are included. The wallpapers are rendered procedurally, the icons are hand-written SVG, and the sounds are synthesised with Web Audio.
+> It is an independent, open-source project and is **not affiliated with or endorsed by Apple**. No Apple artwork, wallpapers, icons or sounds are included. The Golden Gate wallpapers are ray-traced from a 3D model of the bridge built for this project (`tools/golden-gate`), the icons are hand-written SVG, and the sounds are synthesised with Web Audio.
 
 ---
 
@@ -33,9 +33,11 @@ Golden Gate is a **browser‑based desktop simulator** inspired by macOS 27. It 
 | | |
 |---|---|
 | 🫧 **Liquid Glass** | The Dock, menus, widgets and windows blur *and bend* what is behind them, with lens maps drawn for each shape. One slider goes from Clear to Tinted. App icons come in Default, Dark, Clear and Tinted. |
+| 🌉 **A living wallpaper** | The Golden Gate Bridge by day, at sunset and at night, ray-traced from a 3D model made for this project. The fog drifts behind the towers on the Lock Screen and on an empty desktop, and settles when you open a window. |
 | 🪟 **Mission Control, Spaces, Stage Manager** | F3 lays out your live windows. Add desktops, drag windows between them, swipe from one to the next. Full-screen apps get their own Space. The green button tiles windows. |
 | 💬 **Siri** | Ask in Spotlight or in the Siri app: open and arrange apps, set timers, reminders and events, convert units, do maths, translate, look things up. Open questions use your browser's own on-device AI model where there is one. |
 | 🔍 **Visual Intelligence** | Press Ctrl+Shift+6 and draw around anything on the screen to copy its text, hear it, translate it, add a date to Calendar or a number to Contacts, or ask about it. |
+| ✍️ **Writing Tools** | Right-click text in any app to proofread it, make it friendlier, more professional or shorter, or pull out the key points. The changes are marked before you accept them, and Undo brings the original back. It uses your browser's on-device model where there is one and plain rules where there isn't. |
 | 🐍 **Real Python** | `python` in Terminal and Run in Code Studio use CPython compiled to WebAssembly. Programs read and write your files, ask for input, and show matplotlib charts. numpy and pandas load when imported. `node` runs JavaScript in a sandbox. |
 | 🧩 **Desktop widgets** | Calendar, weather, reminders you can tick off, clocks, countdowns, music, photos, battery and quick actions. They fade back while you work in a window. |
 | 📲 **Installs like an app** | Add it to your computer from Settings ▸ Software Update. It opens in its own window, starts full screen if you like, and works offline. |
@@ -65,6 +67,14 @@ Golden Gate is a **browser‑based desktop simulator** inspired by macOS 27. It 
 <td align="center"><b>Real Python</b> — input, files and modules</td>
 </tr>
 <tr>
+<td><img src="docs/screenshots/writing-tools.jpg" alt="Writing Tools correcting a note" /></td>
+<td><img src="docs/screenshots/lock-screen.jpg" alt="The lock screen with its glass clock over the bridge" /></td>
+</tr>
+<tr>
+<td align="center"><b>Writing Tools</b> — see the changes, then replace</td>
+<td align="center"><b>Lock Screen</b> — a glass clock over drifting fog</td>
+</tr>
+<tr>
 <td><img src="docs/screenshots/stage-manager.jpg" alt="Stage Manager" /></td>
 <td><img src="docs/screenshots/control-center.jpg" alt="Control Center in Dark Mode" /></td>
 </tr>
@@ -73,16 +83,16 @@ Golden Gate is a **browser‑based desktop simulator** inspired by macOS 27. It 
 <td align="center"><b>Control Center</b> in Dark Mode</td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/code-studio.png" alt="Code Studio with a live web preview" /></td>
-<td><img src="docs/screenshots/maps.png" alt="Maps on Google Maps" /></td>
+<td><img src="docs/screenshots/code-studio.jpg" alt="Code Studio with a live web preview" /></td>
+<td><img src="docs/screenshots/maps.jpg" alt="Maps on Google Maps" /></td>
 </tr>
 <tr>
 <td align="center"><b>Code Studio</b> — Monaco editor, explorer and live preview</td>
 <td align="center"><b>Maps</b> — Google Maps, Places and directions</td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/safari-youtube.png" alt="YouTube search in Safari" /></td>
-<td><img src="docs/screenshots/app-store.png" alt="App Store search for social media apps" /></td>
+<td><img src="docs/screenshots/safari-youtube.jpg" alt="YouTube search in Safari" /></td>
+<td><img src="docs/screenshots/app-store.jpg" alt="App Store search for social media apps" /></td>
 </tr>
 <tr>
 <td align="center"><b>Safari</b> — YouTube search and playback</td>
@@ -206,7 +216,8 @@ frontend/        React 19 + TypeScript (strict) + Vite 8 + Tailwind CSS 4 + Zust
 .github/         build, test, deploy and verify on every push
 backend/         Spring Boot 3 (Java 21): accounts, sessions, CSRF, preference sync, Flyway, OpenAPI
 infrastructure/  docker-compose for nginx + API + PostgreSQL
-tools/           procedural wallpaper renderer (numpy + Pillow)
+tools/           wallpaper renderers
+  golden-gate/   ray tracer in C for the bridge, fog, sea and sky, plus the layers that let the fog drift
 docs/            status report, known limitations and screenshots
 ```
 

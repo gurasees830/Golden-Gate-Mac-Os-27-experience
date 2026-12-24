@@ -106,6 +106,27 @@ test.describe('macOS 27 features', () => {
     await expect(focused(page).getByText('Dentist').first()).toBeVisible();
   });
 
+  test('Writing Tools proofread a paragraph, and undo brings it back', async ({ page }) => {
+    await bootToDesktop(page);
+    await dock(page, 'Notes').click();
+    const note = focused(page).locator('[contenteditable="true"]').first();
+    await note.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('i dont think teh report will be ready on monday.');
+    await note.getByText('teh report').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Writing Tools' }).hover();
+    await page.getByRole('menuitem', { name: 'Proofread' }).click();
+    const panel = page.getByRole('dialog', { name: 'Writing Tools' });
+    await expect(panel).toContainText('I don’t think the report will be ready on Monday.');
+    await expect(panel.getByRole('status')).toHaveText('4 changes');
+    await panel.getByRole('button', { name: 'Replace' }).click();
+    await expect(panel).toBeHidden();
+    await expect(note).toContainText('I don’t think the report will be ready on Monday.');
+    await page.keyboard.press('Control+z');
+    await expect(note).toContainText('i dont think teh report');
+  });
+
   test('icon styles, Stage Manager and full screen', async ({ page }) => {
     await bootToDesktop(page);
     await dock(page, 'Notes').click();
@@ -137,6 +158,23 @@ test.describe('macOS 27 features', () => {
     await page.waitForTimeout(300);
     await page.keyboard.press('Enter');
     await expect(focused(page).locator('.xterm-rows')).toContainText('still running');
+  });
+
+  test('the fog in the wallpaper drifts, and rests while a window is open', async ({ page }) => {
+    await bootToDesktop(page);
+    test.skip(!(await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))), 'needs WebGL 2');
+    await expect(page.locator('.desk-layer canvas[data-live-fog="on"]')).toBeAttached({ timeout: 20_000 });
+    await page.waitForTimeout(2500);
+    const clip = { x: 1250, y: 590, width: 180, height: 150 }; // fog on the right, clear of windows
+    const shot = async () => (await page.screenshot({ clip })).toString('base64');
+    const first = await shot();
+    await page.waitForTimeout(2500);
+    expect(await shot()).not.toBe(first);
+    await dock(page, 'Notes').click();
+    await page.waitForTimeout(9000); // the wind takes a few seconds to die down
+    const still = await shot();
+    await page.waitForTimeout(2500);
+    expect(await shot()).toBe(still);
   });
 
   test('everything fits on a small laptop screen', async ({ page }) => {

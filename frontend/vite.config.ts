@@ -46,7 +46,9 @@ function release(): Plugin {
         if (name === 'version.json' || name === 'sw.js') continue
         files[name] = createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 16)
         // big optional pieces (code editor, PDF engine, Python) are cached the first time they are used
-        const heavy = statSync(f).size > 900_000 || /^python\/|monaco|editor\.|\.worker|cyrillic|greek|vietnamese/.test(name)
+        // and so are wallpapers other than the one the desktop starts with
+        const first = /^wallpapers\/(gg-(day|night)|live\/gg-(day|night)|.*-thumb)/.test(name)
+        const heavy = name.startsWith('wallpapers/') ? !first : statSync(f).size > 900_000 || /^(python\/|social\.jpg)|monaco|editor\.|\.worker|cyrillic|greek|vietnamese/.test(name)
         if (!heavy && !name.endsWith('.map')) shell.push(name)
       }
       const notes = (() => {
