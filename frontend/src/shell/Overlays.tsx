@@ -98,7 +98,7 @@ function DialogView({ d, inSheet }: { d: DialogSpec; inSheet?: boolean }) {
         {d.buttons.map((b) => (
           <button
             key={b.value}
-            className={`btn lg flex-1 ${b.primary ? 'primary' : ''}`}
+            className={`btn big flex-1 ${b.primary ? 'primary' : ''}`}
             style={b.danger && !b.primary ? { color: '#ff3b30' } : b.danger && b.primary ? { background: '#ff3b30' } : undefined}
             onClick={() => d.resolve({ value: b.value, input, checked })}
           >

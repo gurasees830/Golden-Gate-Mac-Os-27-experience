@@ -213,9 +213,8 @@ img {
   border-radius: inherit;
   pointer-events: none;
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.25));
+  /* only the rim: without the cut-out the shine covers the text. (A prefixed copy of this undid it.) */
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
   padding: 1px;
 }
 [data-theme="dark"] .liquid::before {
@@ -444,7 +443,7 @@ img {
   background: #ff3b30;
   color: #fff;
 }
-.btn.lg {
+.btn.big {
   height: 30px;
   padding: 0 18px;
   border-radius: 9px;

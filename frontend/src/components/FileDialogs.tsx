@@ -85,8 +85,8 @@ export function SaveSheet({
         )}
         {exists && <div className="text-[11.5px] text-[#ff9500]">A file with this name already exists here. Saving creates a numbered copy.</div>}
         <div className="flex justify-end gap-2 mt-1">
-          <button type="button" className="btn lg" onClick={onCancel}>Cancel</button>
-          <button type="submit" className="btn lg primary" disabled={!name.trim()}>Save</button>
+          <button type="button" className="btn big" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="btn big primary" disabled={!name.trim()}>Save</button>
         </div>
       </form>
     </Sheet>
@@ -129,7 +129,7 @@ export function OpenSheet({ filter, onOpen, onCancel, title = 'Open' }: { filter
       </div>
       <div className="flex justify-end gap-2 mt-3">
         <button
-          className="btn lg mr-auto"
+          className="btn big mr-auto"
           onClick={() =>
             void importFromComputer(DOCUMENTS).then((added) => {
               const f = added.find((n) => n.kind === 'file' && filter(n));
@@ -139,8 +139,8 @@ export function OpenSheet({ filter, onOpen, onCancel, title = 'Open' }: { filter
         >
           From Your Computer…
         </button>
-        <button className="btn lg" onClick={onCancel}>Cancel</button>
-        <button className="btn lg primary" disabled={!sel} onClick={() => sel && onOpen(sel)}>Open</button>
+        <button className="btn big" onClick={onCancel}>Cancel</button>
+        <button className="btn big primary" disabled={!sel} onClick={() => sel && onOpen(sel)}>Open</button>
       </div>
     </Sheet>
   );
@@ -153,7 +153,7 @@ export function ConfirmSheet({ title, message, buttons, onPick }: { title: strin
       <div className="text-[12px] muted mt-1">{message}</div>
       <div className="flex justify-end gap-2 mt-4">
         {buttons.map((b) => (
-          <button key={b.value} className={`btn lg ${b.primary ? 'primary' : ''}`} onClick={() => onPick(b.value)}>{b.label}</button>
+          <button key={b.value} className={`btn big ${b.primary ? 'primary' : ''}`} onClick={() => onPick(b.value)}>{b.label}</button>
         ))}
       </div>
     </Sheet>

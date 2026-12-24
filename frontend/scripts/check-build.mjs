@@ -10,4 +10,11 @@ if (standard === 0 || standard < prefixed) {
   console.error(`check-build: ${standard} standard vs ${prefixed} prefixed backdrop-filter rules - Liquid Glass would lose its blur.`);
   process.exit(1);
 }
-console.log(`check-build: ok (${standard} backdrop-filter rules kept)`);
+// A rim of light is a gradient with its middle cut out. If the cut-out is lost, it covers the text.
+const rims = css.match(/[^{}]*\{[^{}]*mask-composite:xor[^{}]*\}/g) ?? [];
+const filled = rims.filter((r) => !/[;{]mask:[^;}]*exclude/.test(r));
+if (!rims.length || filled.length) {
+  console.error(`check-build: ${filled.length} of ${rims.length} rims would cover what is inside them:\n${filled.map((r) => r.slice(0, 80)).join('\n')}`);
+  process.exit(1);
+}
+console.log(`check-build: ok (${standard} backdrop-filter rules and ${rims.length} rims kept)`);

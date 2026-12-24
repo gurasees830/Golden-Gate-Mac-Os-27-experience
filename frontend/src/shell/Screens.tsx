@@ -317,10 +317,10 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
       <div className="text-[13px] muted text-center mt-2 mb-6 max-w-[460px] mx-auto">{sub}</div>
       <div className="flex-1">{body}</div>
       <div className="flex justify-between mt-6">
-        <button className="btn lg" onClick={() => setStep((x) => Math.max(-1, x - 1))}>
+        <button className="btn big" onClick={() => setStep((x) => Math.max(-1, x - 1))}>
           Back
         </button>
-        <button className="btn lg primary" disabled={disabled} onClick={next}>
+        <button className="btn big primary" disabled={disabled} onClick={next}>
           {nextLabel}
         </button>
       </div>
@@ -329,7 +329,8 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
 
   return (
     <div className="absolute inset-0 overflow-hidden">
-      <Wallpaper blur={step === -1 ? 0 : 30} dim={step === -1 ? 0.25 : 0.15} />
+      <Wallpaper blur={step === -1 ? 0 : 30} dim={step === -1 ? 0.22 : 0.15} />
+      {step === -1 && <div className="login-shade" />}
       <div className="absolute inset-0 grid place-items-center">
         {step === -1 && (
           <div className="flex flex-col items-center gap-10 text-white">
@@ -339,7 +340,7 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
             <button className="h-[40px] px-7 rounded-full border-0 text-[15px] font-semibold text-white" style={{ background: 'rgba(255,255,255,.22)', backdropFilter: 'blur(20px)', boxShadow: 'inset 0 0 0 .5px rgba(255,255,255,.5)' }} onClick={() => setStep(0)}>
               Get Started <ArrowRight size={15} className="inline -mt-[2px]" />
             </button>
-            <div className="text-[11.5px] text-white/70 max-w-[440px] text-center">
+            <div className="text-[12px] font-medium text-white max-w-[440px] text-center" style={{ textShadow: '0 1px 2px rgba(0,0,0,.6), 0 0 12px rgba(0,0,0,.55)' }}>
               Golden Gate is an independent, browser-based desktop simulator inspired by macOS. It is not made by or affiliated with Apple.
             </div>
           </div>

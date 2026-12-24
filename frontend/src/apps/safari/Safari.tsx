@@ -588,7 +588,7 @@ function ExternalPage({ url, onLoaded }: { url: string; onLoaded: () => void }) 
           : `${host} doesn’t allow other sites to embed it, and Golden Gate never bypasses that protection. Open it in a new browser tab instead.`
       }
     >
-      <a href={url} target="_blank" rel="noopener noreferrer" className="btn primary lg mt-5 inline-flex no-underline">
+      <a href={url} target="_blank" rel="noopener noreferrer" className="btn primary big mt-5 inline-flex no-underline">
         <ExternalLink size={14} /> Open {host} in a New Tab
       </a>
       <div className="text-[11.5px] faint mt-3 break-all">{url}</div>
