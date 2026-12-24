@@ -2202,6 +2202,16 @@ textarea.field {
     translate: calc(var(--dx, 0) * 26px) calc(var(--dy, 0) * 20px);
   }
 }
+/* what Return will open */
+.lp-app[data-hit]::before {
+  content: "";
+  position: absolute;
+  inset: -9px 6px -7px;
+  z-index: -1;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.35);
+}
 .lp-app:active > div:first-child {
   scale: 0.9;
 }

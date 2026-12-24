@@ -76,27 +76,34 @@ export function Launchpad() {
   const PER_PAGE = COLS * rows;
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
 
+  // a fresh start, ready for typing, before the first key can arrive
   useLayoutEffect(() => {
-    if (open) inputRef.current?.focus({ preventScroll: true });
-  }, [open]);
-  useEffect(() => {
     if (!open) return;
     setQ('');
     setPage(0);
     setJiggle(false);
     setCat('All');
+    inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (jiggle) setJiggle(false);
         else set({ launchpad: false });
       }
-      if (e.key === 'ArrowRight' && !(e.target as HTMLElement).closest('input')) setPage((p) => Math.min(p + 1, pages - 1));
-      if (e.key === 'ArrowLeft' && !(e.target as HTMLElement).closest('input')) setPage((p) => Math.max(p - 1, 0));
+      if (e.key === 'Enter' && q && filtered[0]) {
+        e.preventDefault();
+        openApp(filtered[0].id);
+      }
+      // the search field has the keyboard, so the arrows turn pages while it is empty
+      if (q) return;
+      if (e.key === 'ArrowRight') setPage((p) => Math.min(p + 1, pages - 1));
+      if (e.key === 'ArrowLeft') setPage((p) => Math.max(p - 1, 0));
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, jiggle, pages, q, filtered, set]);
 
   useEffect(() => {
     if (page >= pages) setPage(pages - 1);
@@ -109,7 +116,11 @@ export function Launchpad() {
     e.stopPropagation();
     const start = pt(e);
     let started = false;
-    const longPress = window.setTimeout(() => setJiggle(true), 700);
+    let held = jiggle;
+    const longPress = window.setTimeout(() => {
+      held = true; // letting go now must not open the app
+      setJiggle(true);
+    }, 700);
     const move = (ev: PointerEvent) => {
       const p = pt(ev);
       if (!started && Math.hypot(p.x - start.x, p.y - start.y) < 6) return;
@@ -132,11 +143,10 @@ export function Launchpad() {
           ids.splice(from, 1);
           ids.splice(to, 0, d.id);
           useApps.setState({ launchpadOrder: ids });
-        } else if (!started && !jiggle) {
-          openApp(app.id);
         }
         return null;
       });
+      if (!started && !held) openApp(app.id);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -190,6 +200,7 @@ export function Launchpad() {
                         key={a.id}
                         data-lp-index={idx}
                         className="lp-app"
+                        data-hit={(!!q && idx === 0) || undefined}
                         style={{ opacity: drag?.id === a.id ? 0.3 : 1, ['--dx' as string]: (i % COLS) - (COLS - 1) / 2, ['--dy' as string]: Math.floor(i / COLS) - 1.5, animation: jiggle && !a.system ? `gg-jiggle .28s ${(i % 3) * 0.05}s infinite alternate` : undefined, outline: drag && drag.over === idx && drag.id !== a.id ? '2px dashed rgba(255,255,255,.6)' : undefined, borderRadius: 18 }}
                         onPointerDown={(e) => onIconDown(e, a)}
                       >

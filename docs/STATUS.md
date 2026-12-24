@@ -8,7 +8,7 @@ Golden Gate is a browser-based macOS-inspired desktop simulator. This page recor
 |---|---|
 | Type safety | `tsc -b` with `strict: true`, 0 errors |
 | Unit tests | `npm test`, 58 passing: Siri's understanding of requests, Writing Tools' rules, spring physics, Mission Control layout, widget placement, data detection, calculator, shell, date parser, virtual file system, window lifecycle, UI controls |
-| Browser tests | `npm run test:e2e`, 24 passing in Chrome against the production build. They cover glass blur (measured on real pixels), the drifting fog, small screens, Mission Control and Spaces, the genie, Siri timers, offline start, widgets, Visual Intelligence, Writing Tools, keyboard menus, icon styles, Stage Manager, full screen, locking, Python with input and files, stopping a program, and the original eight |
+| Browser tests | `npm run test:e2e`, 25 passing in Chrome against the production build. They cover glass blur (measured on real pixels), the drifting fog, small screens, typing on a slow computer, Mission Control and Spaces, the genie, Siri timers, offline start, widgets, Visual Intelligence, Writing Tools, keyboard menus, icon styles, Stage Manager, full screen, locking, Python with input and files, stopping a program, and the original eight |
 | Production CSS | `scripts/check-build.mjs` fails the build if a glass surface loses its blur |
 | Published site | `scripts/verify-live.mjs` compares the live site with the build, file by file, after every deployment |
 

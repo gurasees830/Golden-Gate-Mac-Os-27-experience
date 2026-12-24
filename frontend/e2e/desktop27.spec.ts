@@ -145,6 +145,33 @@ test.describe('macOS 27 features', () => {
     await expect(page.locator('.menubar')).toHaveCSS('transform', /matrix/);
   });
 
+  test('keys typed right after a shortcut all arrive, even on a slow computer', async ({ page, context }) => {
+    await bootToDesktop(page);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    await page.keyboard.press('Control+Space');
+    await page.keyboard.type('12*7'); // no pause in between
+    await expect(page.getByLabel('Spotlight Search')).toHaveValue('12*7');
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    // an app opened from the keyboard can be typed in straight away
+    await page.keyboard.press('Control+Space');
+    await page.keyboard.type('TextEdit');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Enter');
+    const text = focused(page).getByLabel('Document');
+    await expect(text).toBeFocused();
+    await page.keyboard.type('Hello');
+    await expect(text).toHaveValue('Hello');
+    // Launchpad: Return opens the first match
+    await page.keyboard.press('F4');
+    await page.keyboard.type('calc');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Enter');
+    await expect(focused(page).getByRole('button', { name: /^(AC|C)$/ }).first()).toBeVisible();
+  });
+
   test('locking keeps apps running', async ({ page }) => {
     await bootToDesktop(page);
     await dock(page, 'Terminal').click();
