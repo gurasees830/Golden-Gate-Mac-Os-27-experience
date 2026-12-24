@@ -125,7 +125,8 @@ function Fog() {
   );
 }
 
-export function Wallpaper({ blur = 0, dim = 0 }: { blur?: number; dim?: number }) {
+/** Without `blur` this is the plain desktop picture; with it (even 0) blur changes are animated. */
+export function Wallpaper({ blur, dim = 0 }: { blur?: number; dim?: number }) {
   const { url, color, isBridge } = useResolvedWallpaper();
   const fit = useSettings((s) => s.wallpaper.fit);
   const animated = useSettings((s) => s.wallpaper.animated && !s.accessibility.reduceMotion && !s.battery.lowPower);
@@ -164,8 +165,9 @@ export function Wallpaper({ blur = 0, dim = 0 }: { blur?: number; dim?: number }
         backgroundSize: size,
         backgroundPosition: 'center',
         backgroundRepeat: 'no-repeat',
-        filter: blur ? `blur(${blur}px)` : undefined,
+        filter: blur === undefined ? undefined : `blur(${blur}px)`,
         transform: blur ? 'scale(1.06)' : undefined,
+        transition: blur === undefined ? undefined : 'filter .5s, transform .6s var(--ease-out)',
         ...extra,
       }}
     />
@@ -175,7 +177,7 @@ export function Wallpaper({ blur = 0, dim = 0 }: { blur?: number; dim?: number }
       {prev && layer(prev)}
       {shown && layer(shown, { animation: prev ? 'gg-fade-in .8s ease-out' : undefined })}
       {isBridge && animated && !blur && <Fog />}
-      {dim > 0 && <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${dim})` }} />}
+      {blur !== undefined && <div className="absolute inset-0 bg-black transition-opacity duration-500" style={{ opacity: dim }} />}
     </div>
   );
 }

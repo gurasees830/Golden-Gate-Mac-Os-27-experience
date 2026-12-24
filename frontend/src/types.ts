@@ -10,8 +10,6 @@ export interface Bounds {
   h: number;
 }
 
-export type TileMode = 'left' | 'right' | 'fill' | null;
-
 export interface WindowState {
   id: string;
   appId: AppId;
@@ -24,6 +22,10 @@ export interface WindowState {
   maximized: boolean;
   fullscreen: boolean;
   prevBounds?: Bounds;
+  /** The Space (desktop or full-screen app) this window lives in. */
+  space: string;
+  /** Where a full-screen window came from, so leaving full screen returns it there. */
+  homeSpace?: string;
   args?: Record<string, unknown>;
   dirty?: boolean;
   createdAt: number;

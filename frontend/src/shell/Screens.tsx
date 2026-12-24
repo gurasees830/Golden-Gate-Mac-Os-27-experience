@@ -6,8 +6,9 @@ import { SystemMark } from '../icons/Glyphs';
 import { Wallpaper, WALLPAPERS, thumbUrl } from './Wallpaper';
 import { useClock } from '../lib/clock';
 import { Avatar } from '../components/ui';
+import { GlassText } from '../components/GlassText';
 import { playStartup } from '../lib/sound';
-import { restoreSession, wake } from './actions';
+import { enterImmersive, restoreSession, wake } from './actions';
 import { notify } from '../stores/notifications';
 import { useFs } from '../stores/fs';
 import { waitForHydration } from '../lib/persist';
@@ -53,9 +54,7 @@ function BigClock() {
   return (
     <div className="flex flex-col items-center text-white select-none" style={{ textShadow: '0 2px 20px rgba(0,0,0,.25)' }}>
       <div className="text-[22px] font-semibold opacity-90">{now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-      <div className="text-[110px] font-bold leading-none tracking-[-0.03em] mt-1" style={{ fontVariationSettings: '"wght" 700', opacity: 0.92 }}>
-        {time}
-      </div>
+      <GlassText text={time} size={128} />
     </div>
   );
 }
@@ -69,6 +68,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
   const [active, setActive] = useState(mode === 'login');
   const inputRef = useRef<HTMLInputElement>(null);
   const needsPass = !!user.passcodeHash;
+  const leaving = useSystem((s) => s.power === 'desktop');
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -83,6 +83,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
   }, [active]);
 
   const submit = async () => {
+    if (useSystem.getState().power === 'desktop') return; // already on the way in
     if (needsPass) {
       const h = await hashPasscode(pw, user.passcodeSalt ?? '');
       if (h !== user.passcodeHash) {
@@ -94,14 +95,16 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
       }
     }
     const wasLogin = mode === 'login';
+    enterImmersive();
     set({ power: 'desktop' });
     if (wasLogin) void restoreSession();
   };
 
   return (
     <div className="absolute inset-0 overflow-hidden" onPointerDown={() => setActive(true)}>
-      <Wallpaper blur={active ? 24 : 0} dim={active ? 0.12 : 0.05} />
-      <div className="absolute top-[9%] inset-x-0 flex justify-center transition-transform duration-500" style={{ transform: active ? 'scale(.82) translateY(-30px)' : undefined }}>
+      <Wallpaper blur={active && !leaving ? 24 : 0} dim={active && !leaving ? 0.12 : 0.05} />
+      <div className="login-ui absolute inset-0">
+      <div className="login-clock absolute top-[9%] inset-x-0 flex justify-center" style={{ transform: active ? 'scale(.82) translateY(-30px)' : undefined }}>
         <BigClock />
       </div>
       <div className="absolute bottom-[13%] inset-x-0 flex flex-col items-center gap-3 text-white">
@@ -147,7 +150,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
         )}
         {tries >= 2 && user.hint && <div className="text-[12px] text-white/80">Hint: {user.hint}</div>}
         {tries >= 1 && <div className="text-[11px] text-white/70">This passcode only exists in this browser. Forgot it? Use Settings → Erase from another profile, or clear site data.</div>}
-        {!active && <div className="text-[12px] text-white/70">{needsPass ? 'Click or press any key to unlock' : 'Click or press Return to log in'}</div>}
+        {!active && <div className="text-[12px] text-white/90" style={{ textShadow: '0 1px 5px rgba(0,0,0,.55)' }}>{needsPass ? 'Click or press any key to unlock' : 'Click or press Return to log in'}</div>}
       </div>
       {mode === 'login' && active && (
         <div className="absolute bottom-6 inset-x-0 flex justify-center gap-10 text-white/90 text-[11px]">
@@ -165,6 +168,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -273,6 +277,7 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
   const [computer, setComputer] = useState('');
   const [pass, setPass] = useState('');
   const [hint, setHint] = useState('');
+  const [full, setFull] = useState(document.fullscreenEnabled);
 
   useEffect(() => {
     if (step !== -1) return;
@@ -280,7 +285,11 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
     return () => clearInterval(t);
   }, [step]);
 
-  const finish = async () => {
+  const finish = async (full = false) => {
+    if (full) {
+      s.set({ immersive: true });
+      enterImmersive();
+    }
     const fullName = name.trim() || 'Guest';
     const account = fullName.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'guest';
     let passcodeHash: string | undefined;
@@ -407,8 +416,12 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
                   <span className="text-[11.5px]">{w.name}</span>
                 </button>
               ))}
+              <label className="col-span-3 flex items-center justify-center gap-2 text-[13px] mt-2">
+                <input type="checkbox" className="check" checked={full} onChange={(e) => setFull(e.target.checked)} />
+                Fill the whole screen, so nothing of the browser is left
+              </label>
             </div>,
-            () => void finish(),
+            () => void finish(full),
             'Start Using Golden Gate',
           )}
       </div>

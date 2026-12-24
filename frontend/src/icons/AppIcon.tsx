@@ -1,6 +1,7 @@
 import { webApp } from '../apps/webapps/catalog';
 import { useId, type ReactNode } from 'react';
 import { useClock } from '../lib/clock';
+import { useSettings, type IconStyle } from '../stores/settings';
 
 /**
  * Original app icon set drawn as SVG (no Apple artwork). Every icon shares the
@@ -25,6 +26,7 @@ function squircle(x0: number, y0: number, size: number, n = 5, steps = 120) {
 }
 
 export const SQUIRCLE = squircle(6, 6, 88);
+const SQUIRCLE_IN = squircle(6.9, 6.9, 86.2);
 
 function gear(cx: number, cy: number, ro: number, ri: number, teeth: number) {
   let d = '';
@@ -49,7 +51,8 @@ function gear(cx: number, cy: number, ro: number, ri: number, teeth: number) {
 const GEAR = gear(50, 50, 35, 28, 12);
 const GEAR_INNER = gear(50, 50, 19, 15, 8);
 
-type Def = { bg?: [string, string]; light?: boolean; draw: (u: (s: string) => string) => ReactNode; noBody?: boolean };
+/** `mono`: a single pale shape on colour, so other icon styles can recolour it cleanly. */
+type Def = { bg?: [string, string]; light?: boolean; mono?: boolean; draw: (u: (s: string) => string) => ReactNode; noBody?: boolean };
 
 function CalendarGlyph() {
   const now = useClock(60000);
@@ -133,6 +136,7 @@ const ICONS: Record<string, Def> = {
   },
   messages: {
     bg: ['#72f585', '#0fb33a'],
+    mono: true,
     draw: () => (
       <>
         <ellipse cx="50" cy="47" rx="29" ry="23" fill="#fff" />
@@ -142,6 +146,7 @@ const ICONS: Record<string, Def> = {
   },
   mail: {
     bg: ['#6cd2ff', '#1670ef'],
+    mono: true,
     draw: () => (
       <>
         <rect x="21" y="31" width="58" height="40" rx="6" fill="#fff" />
@@ -175,6 +180,7 @@ const ICONS: Record<string, Def> = {
   },
   facetime: {
     bg: ['#70f282', '#16b839'],
+    mono: true,
     draw: () => (
       <>
         <rect x="21" y="35" width="40" height="30" rx="8" fill="#fff" />
@@ -185,6 +191,7 @@ const ICONS: Record<string, Def> = {
   calendar: { bg: ['#ffffff', '#f2f2f2'], light: true, draw: () => <CalendarGlyph /> },
   contacts: {
     bg: ['#d0bca3', '#8c775f'],
+    mono: true,
     draw: () => (
       <>
         <rect x="78" y="22" width="8" height="12" rx="2" fill="#ff9f0a" />
@@ -234,6 +241,7 @@ const ICONS: Record<string, Def> = {
   },
   music: {
     bg: ['#ff6f88', '#f7213d'],
+    mono: true,
     draw: () => (
       <>
         <path d="M42 30l30-7v7l-30 7z" fill="#fff" />
@@ -246,6 +254,7 @@ const ICONS: Record<string, Def> = {
   },
   podcasts: {
     bg: ['#d98bff', '#8b2fe0'],
+    mono: true,
     draw: () => (
       <>
         <circle cx="50" cy="43" r="8" fill="#fff" />
@@ -267,6 +276,7 @@ const ICONS: Record<string, Def> = {
   },
   appstore: {
     bg: ['#45bcff', '#105ce6'],
+    mono: true,
     draw: () => (
       <>
         <path d="M38 41v-6a12 12 0 0 1 24 0v6" stroke="#fff" strokeWidth="4.5" fill="none" strokeLinecap="round" />
@@ -399,11 +409,12 @@ const ICONS: Record<string, Def> = {
     ),
   },
   code: {
-    bg: ['#2fa4f0', '#0a5fb4'],
+    bg: ['#4d7dff', '#2b2fd6'],
+    mono: true,
     draw: () => (
       <>
-        <path d="M70 18L40 46 24 34l-8 5v22l8 5 16-12 30 28 14-6V24z" fill="#fff" fillOpacity=".18" />
-        <path d="M70 18L40 46 24 34l-8 5v22l8 5 16-12 30 28 14-6V24zM70 34v32L48 50z" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinejoin="round" />
+        <path d="M39 26c-8 0-9 4-9 10v5c0 5-2 8-7 9 5 1 7 4 7 9v5c0 6 1 10 9 10M61 26c8 0 9 4 9 10v5c0 5 2 8 7 9-5 1-7 4-7 9v5c0 6-1 10-9 10" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M44.500 40.500v19a2 2 0 0 0 3 1.700l15-9.500a2 2 0 0 0 0-3.400l-15-9.500a2 2 0 0 0-3 1.700z" fill="#fff" />
       </>
     ),
   },
@@ -481,7 +492,21 @@ const ICONS: Record<string, Def> = {
       </>
     ),
   },
-  siri: { bg: ['#2a2a40', '#0a0a14'], draw: () => <circle cx="50" cy="50" r="22" fill="#5e5ce6" /> },
+  siri: {
+    bg: ['#ffffff', '#e9ebf4'],
+    light: true,
+    draw: (u) => (
+      <>
+        <defs>
+          <linearGradient id={u('a')} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff8a5c" /><stop offset=".5" stopColor="#f0457e" /><stop offset="1" stopColor="#8f5bff" /></linearGradient>
+          <linearGradient id={u('b')} x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#35c8ff" /><stop offset=".55" stopColor="#4b7bff" /><stop offset="1" stopColor="#8f5bff" /></linearGradient>
+        </defs>
+        <circle cx="50" cy="50" r="31" fill="none" stroke={`url(#${u('b')})`} strokeWidth="5" opacity=".9" />
+        <path d="M22 52c9-16 17-16 28 0s19 16 28 0" fill="none" stroke={`url(#${u('a')})`} strokeWidth="6.5" strokeLinecap="round" />
+        <path d="M22 48c9 16 17 16 28 0s19-16 28 0" fill="none" stroke={`url(#${u('b')})`} strokeWidth="6.5" strokeLinecap="round" opacity=".85" />
+      </>
+    ),
+  },
   about: {
     bg: ['#f7f7fa', '#c9c9cf'],
     light: true,
@@ -502,37 +527,144 @@ export function hasIcon(id: string) {
   return id in ICONS;
 }
 
-export function AppIcon({ id, size = 64, className, style }: { id: string; size?: number; className?: string; style?: React.CSSProperties }) {
-  const rid = useId().replace(/:/g, '');
-  const u = (s: string) => `${rid}${s}`;
-  if (id === 'trash' || id === 'trash-full') return <TrashIcon full={id === 'trash-full'} size={size} className={className} style={style} />;
-  if (id === 'downloads') return <FolderSvg size={size} glyph="downloads" className={className} />;
-  if (id.startsWith('web.')) return <WebAppIcon id={id} size={size} className={className} style={style} />;
-  const def = ICONS[id] ?? ICONS.about;
-  const [from, to] = def.bg ?? ['#ddd', '#999'];
+/**
+ * Shared recolouring filters for the Clear and Tinted icon styles. Mounted once; every icon refers
+ * to them by id.
+ */
+export function IconFilters() {
+  const tint = useSettings((s) => s.iconTint);
+  const n = parseInt(tint.slice(1), 16) || 0x5b8def;
+  const [r, g, b] = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  // brightness of the dark icon drives a ramp from a deep shade of the tint to nearly white
+  const row = (c: number) => {
+    const lo = c * 0.16;
+    const hi = Math.min(1, c * 0.78 + 0.34);
+    const k = hi - lo;
+    return `${(0.32 * k).toFixed(3)} ${(0.56 * k).toFixed(3)} ${(0.12 * k).toFixed(3)} 0 ${lo.toFixed(3)}`;
+  };
+  return (
+    <svg aria-hidden="true" style={{ position: 'absolute', width: 0, height: 0 }}>
+      <defs>
+        <filter id="ico-tint" colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values={`${row(r)} ${row(g)} ${row(b)} 0 0 0 1 0`} />
+        </filter>
+        <filter id="ico-clear" colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .5 .72 .3 0 -.26" />
+        </filter>
+        <filter id="ico-invert" colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values="-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0" />
+          <feColorMatrix type="hueRotate" values="180" />
+          <feComponentTransfer>
+            <feFuncR type="linear" slope=".86" intercept=".09" />
+            <feFuncG type="linear" slope=".86" intercept=".09" />
+            <feFuncB type="linear" slope=".86" intercept=".1" />
+          </feComponentTransfer>
+        </filter>
+        <filter id="ico-pop" colorInterpolationFilters="sRGB">
+          <feComponentTransfer>
+            <feFuncR type="table" tableValues="0 .4 .8 .95 1" />
+            <feFuncG type="table" tableValues="0 .4 .8 .95 1" />
+            <feFuncB type="table" tableValues="0 .4 .8 .95 1" />
+          </feComponentTransfer>
+        </filter>
+        <filter id="ico-lift" x="-20%" y="-20%" width="140%" height="150%" colorInterpolationFilters="sRGB">
+          <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" floodColor="#000" floodOpacity=".26" />
+        </filter>
+      </defs>
+    </svg>
+  );
+}
+
+/**
+ * One icon, built up in layers of glass: a lit body, a raised symbol with its own soft shadow, and a
+ * bright rim. The Dark, Clear and Tinted styles rebuild the same layers with different materials.
+ */
+function IconBody({ rid, colors: [from, to], light, mono, mode, size, className, style, children }: { rid: string; colors: [string, string]; light?: boolean; mono?: boolean; mode: IconStyle; size: number; className?: string; style?: React.CSSProperties; children: ReactNode }) {
+  const u = (s: string) => `url(#${rid}${s})`;
+  const night = mode !== 'default';
+  const art = <g filter="url(#ico-lift)">{children}</g>;
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" className={className} style={style} aria-hidden="true">
       <defs>
-        <clipPath id={u('clip')}>
+        <clipPath id={`${rid}clip`}>
           <path d={SQUIRCLE} />
         </clipPath>
-        <linearGradient id={u('bg')} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${rid}bg`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={from} />
           <stop offset="1" stopColor={to} />
         </linearGradient>
-        <linearGradient id={u('sheen')} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity={def.light ? 0.6 : 0.32} />
-          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+        <linearGradient id={`${rid}ink`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={`color-mix(in oklab, ${from} 82%, #fff)`} />
+          <stop offset="1" stopColor={`color-mix(in oklab, ${to} 74%, #fff)`} />
         </linearGradient>
+        <linearGradient id={`${rid}night`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#39393e" />
+          <stop offset="1" stopColor="#141416" />
+        </linearGradient>
+        <radialGradient id={`${rid}glow`} cx=".5" cy="0" r=".9">
+          <stop offset="0" stopColor="#fff" stopOpacity={night ? 0.12 : light ? 0.5 : 0.34} />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={`${rid}floor`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset=".62" stopColor="#000" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity={light && !night ? 0.07 : 0.17} />
+        </linearGradient>
+        <linearGradient id={`${rid}rim`} x1=".12" y1="0" x2=".88" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity={night ? 0.62 : 0.95} />
+          <stop offset=".3" stopColor="#fff" stopOpacity={night ? 0.14 : 0.32} />
+          <stop offset=".66" stopColor="#fff" stopOpacity={night ? 0.05 : 0.12} />
+          <stop offset="1" stopColor="#fff" stopOpacity={night ? 0.36 : 0.62} />
+        </linearGradient>
+        {mono && night && (
+          <mask id={`${rid}m`}>
+            <g>{children}</g>
+          </mask>
+        )}
       </defs>
-      <g clipPath={`url(#${u('clip')})`}>
-        <rect width="100" height="100" fill={`url(#${u('bg')})`} />
-        {def.draw(u)}
-        <rect width="100" height="100" fill={`url(#${u('sheen')})`} />
+      <g clipPath={u('clip')}>
+        {mode === 'clear' && <rect width="100" height="100" fill="#fff" fillOpacity=".17" />}
+        <g filter={mode === 'clear' ? 'url(#ico-clear)' : mode === 'tinted' ? 'url(#ico-tint)' : undefined}>
+          {!night ? (
+            <>
+              <rect width="100" height="100" fill={u('bg')} />
+              <rect width="100" height="100" fill={u('glow')} />
+              {art}
+            </>
+          ) : light ? (
+            // recoloured styles only keep brightness, so its differences are widened first
+            <g filter={mode === 'dark' ? undefined : 'url(#ico-pop)'}>
+              <g filter="url(#ico-invert)">
+                <rect width="100" height="100" fill={u('bg')} />
+                {children}
+              </g>
+            </g>
+          ) : (
+            <>
+              <rect width="100" height="100" fill={u('night')} />
+              {mono ? <rect width="100" height="100" fill={u('ink')} mask={u('m')} /> : children}
+            </>
+          )}
+        </g>
+        {mode !== 'clear' && <rect width="100" height="100" fill={u('floor')} />}
       </g>
-      <path d={SQUIRCLE} fill="none" stroke="#fff" strokeOpacity={def.light ? 0.9 : 0.35} strokeWidth="1.2" />
-      <path d={SQUIRCLE} fill="none" stroke="#000" strokeOpacity={def.light ? 0.14 : 0.18} strokeWidth="0.6" />
+      <path d={SQUIRCLE_IN} fill="none" stroke={u('rim')} strokeWidth="1.5" />
+      <path d={SQUIRCLE} fill="none" stroke="#000" strokeOpacity={mode === 'clear' ? 0.1 : light && !night ? 0.16 : 0.24} strokeWidth="0.7" />
     </svg>
+  );
+}
+
+export function AppIcon({ id, size = 64, className, style }: { id: string; size?: number; className?: string; style?: React.CSSProperties }) {
+  const rid = useId().replace(/:/g, '');
+  const mode = useSettings((s) => s.iconStyle);
+  const iconTint = useSettings((s) => s.iconTint);
+  if (id === 'trash' || id === 'trash-full') return <TrashIcon full={id === 'trash-full'} size={size} className={className} style={style} />;
+  if (id === 'downloads') return <FolderSvg size={size} glyph="downloads" className={className} tint={mode === 'tinted' ? iconTint : mode === 'clear' ? 'rgba(255,255,255,.46)' : mode === 'dark' ? '#3b6f9e' : undefined} />;
+  if (id.startsWith('web.')) return <WebAppIcon id={id} size={size} className={className} style={style} />;
+  const def = ICONS[id] ?? ICONS.about;
+  return (
+    <IconBody rid={rid} colors={def.bg ?? ['#ddd', '#999']} light={def.light} mono={def.mono} mode={mode} size={size} className={className} style={style}>
+      {def.draw((s) => `${rid}${s}`)}
+    </IconBody>
   );
 }
 
@@ -568,7 +700,7 @@ export type FolderGlyph = 'desktop' | 'documents' | 'downloads' | 'pictures' | '
 export function FolderSvg({ size = 64, glyph = null, className, tint }: { size?: number; glyph?: FolderGlyph | string; className?: string; tint?: string }) {
   const rid = useId().replace(/:/g, '');
   const g = glyph as FolderGlyph;
-  const glyphColor = '#2f8fdc';
+  const glyphColor = tint ? '#fff' : '#2f8fdc';
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" className={className} aria-hidden="true">
       <defs>
@@ -637,6 +769,7 @@ export function FolderSvg({ size = 64, glyph = null, className, tint }: { size?:
 /** Web-app icons: an original monogram in the service's colours (not its logo). */
 function WebAppIcon({ id, size, className, style }: { id: string; size: number; className?: string; style?: React.CSSProperties }) {
   const rid = useId().replace(/:/g, '');
+  const mode = useSettings((s) => s.iconStyle);
   const w = webApp(id);
   const [from, to] = w?.colors ?? ['#999', '#555'];
   const glyph = w?.glyph ?? '?';
@@ -647,17 +780,8 @@ function WebAppIcon({ id, size, className, style }: { id: string; size: number; 
   })();
   const fs = glyph.length >= 3 ? 30 : glyph.length === 2 ? 38 : 50;
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" className={className} style={style} aria-hidden="true">
-      <defs>
-        <clipPath id={`${rid}c`}><path d={SQUIRCLE} /></clipPath>
-        <linearGradient id={`${rid}g`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient>
-        <linearGradient id={`${rid}s`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".28" /><stop offset=".5" stopColor="#fff" stopOpacity="0" /></linearGradient>
-      </defs>
-      <g clipPath={`url(#${rid}c)`}>
-        <rect width="100" height="100" fill={`url(#${rid}g)`} />
-        <text x="50" y="52" textAnchor="middle" dominantBaseline="central" fontFamily="Inter Variable, system-ui, sans-serif" fontWeight="800" fontSize={fs} fill={light ? '#1d1d1f' : '#fff'} letterSpacing="-1">{glyph}</text>
-        <rect width="100" height="100" fill={`url(#${rid}s)`} />
-      </g>
-    </svg>
+    <IconBody rid={rid} colors={[from, to]} light={light} mono={!light} mode={mode} size={size} className={className} style={style}>
+      <text x="50" y="52" textAnchor="middle" dominantBaseline="central" fontFamily="Inter Variable, system-ui, sans-serif" fontWeight="800" fontSize={fs} fill={light ? '#1d1d1f' : '#fff'} letterSpacing="-1">{glyph}</text>
+    </IconBody>
   );
 }

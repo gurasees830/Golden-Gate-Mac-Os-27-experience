@@ -79,7 +79,7 @@ export function playAlert(name?: string) {
   (ALERT_SOUNDS[name ?? s.alertSound] ?? ALERT_SOUNDS.Chime)(v);
 }
 
-export function playUi(kind: 'trash' | 'volume' | 'screenshot' | 'error' | 'click') {
+export function playUi(kind: 'trash' | 'volume' | 'screenshot' | 'error' | 'click' | 'poof' | 'send' | 'receive') {
   const s = useSettings.getState().sound;
   if (!s.uiSounds && kind !== 'volume') return;
   const v = masterVolume('ui');
@@ -115,6 +115,28 @@ export function playUi(kind: 'trash' | 'volume' | 'screenshot' | 'error' | 'clic
     g.gain.value = 0.4 * v;
     src.connect(g).connect(c.destination);
     src.start();
+  } else if (kind === 'poof') {
+    // a soft puff of air
+    const len = 0.32;
+    const buf = c.createBuffer(1, c.sampleRate * len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / d.length) ** 1.5;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(1400, c.currentTime);
+    f.frequency.exponentialRampToValueAtTime(320, c.currentTime + len);
+    const g = c.createGain();
+    g.gain.value = 0.5 * v;
+    src.connect(f).connect(g).connect(c.destination);
+    src.start();
+  } else if (kind === 'send') {
+    tone(620, 0, 0.09, 0.12 * v, 'sine');
+    tone(930, 0.05, 0.12, 0.1 * v, 'sine');
+  } else if (kind === 'receive') {
+    tone(880, 0, 0.1, 0.12 * v, 'sine');
+    tone(660, 0.07, 0.14, 0.1 * v, 'sine');
   } else if (kind === 'volume') {
     tone(1500, 0, 0.07, 0.25 * v, 'sine');
   } else if (kind === 'error') {

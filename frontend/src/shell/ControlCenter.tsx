@@ -1,260 +1,207 @@
-import { useState, type ReactNode } from 'react';
-import { Bluetooth, Moon, Sun, Volume2, Radio, Play, Pause, SkipForward, SkipBack, ChevronRight, Maximize, Contrast, Briefcase, User, BedDouble, Camera } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Bluetooth, Moon, Sun, Volume2, VolumeX, Radio, Play, Pause, SkipForward, SkipBack, Maximize, Contrast, Briefcase, User, BedDouble, Camera, ChevronLeft, Layers, Coffee, Timer, Calculator, SunMedium } from 'lucide-react';
 import { useSettings, type FocusMode } from '../stores/settings';
 import { useSystem } from '../stores/system';
 import { useMedia, currentTrackName } from '../stores/media';
 import { useBattery } from '../lib/battery';
-import { Slider } from '../components/ui';
+import { useLinger } from '../lib/presence';
 import { WifiGlyph, BatteryGlyph } from '../icons/Glyphs';
-import { openSettings, takeScreenshot, toggleBrowserFullscreen } from './actions';
+import { SiriGlyph } from '../apps/siri/Conversation';
+import { openApp, openSettings, openSiri, takeScreenshot, toggleBrowserFullscreen } from './actions';
+import { startTimer } from './widgets/views';
+import { useAwake, setAwake } from '../lib/awake';
 import { playUi } from '../lib/sound';
 import { linkLabel, networkSummary, signalBars, useNetwork } from '../lib/network';
 
 const FOCUS: { id: FocusMode; label: string; icon: ReactNode; color: string }[] = [
-  { id: 'dnd', label: 'Do Not Disturb', icon: <Moon size={15} fill="currentColor" />, color: '#5e5ce6' },
-  { id: 'work', label: 'Work', icon: <Briefcase size={15} />, color: '#30b0c7' },
-  { id: 'personal', label: 'Personal', icon: <User size={15} />, color: '#bf5af2' },
-  { id: 'sleep', label: 'Sleep', icon: <BedDouble size={15} />, color: '#34c759' },
+  { id: 'dnd', label: 'Do Not Disturb', icon: <Moon size={17} fill="currentColor" />, color: '#5e5ce6' },
+  { id: 'work', label: 'Work', icon: <Briefcase size={17} />, color: '#30b0c7' },
+  { id: 'personal', label: 'Personal', icon: <User size={17} />, color: '#bf5af2' },
+  { id: 'sleep', label: 'Sleep', icon: <BedDouble size={17} />, color: '#34c759' },
 ];
 
-function Tile({ children, className = '', onClick, style }: { children: ReactNode; className?: string; onClick?: () => void; style?: React.CSSProperties }) {
+function Slide({ value, min = 0, max = 1, onChange, onCommit, label, icon }: { value: number; min?: number; max?: number; onChange: (v: number) => void; onCommit?: () => void; label: string; icon: ReactNode }) {
+  const at = (e: React.PointerEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    onChange(Math.round((min + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (max - min)) * 100) / 100);
+  };
+  const f = (value - min) / (max - min);
   return (
-    <div className={`rounded-[18px] p-[10px] ${className}`} style={{ background: 'var(--glass-strong)', boxShadow: 'inset 0 0 0 0.5px var(--glass-border), 0 1px 2px rgba(0,0,0,.06)', ...style }} onClick={onClick}>
-      {children}
-    </div>
-  );
-}
-
-function Circle({ on, children, onClick, label }: { on: boolean; children: ReactNode; onClick: () => void; label: string }) {
-  return (
-    <button
+    <div
+      className="cc-slide"
+      role="slider"
+      tabIndex={0}
       aria-label={label}
-      aria-pressed={on}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        at(e);
       }}
-      className="w-[30px] h-[30px] rounded-full border-0 grid place-items-center flex-none transition-colors"
-      style={{ background: on ? 'var(--accent)' : 'rgba(128,128,128,.22)', color: on ? '#fff' : 'var(--text)' }}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && at(e)}
+      onPointerUp={() => onCommit?.()}
+      onKeyDown={(e) => {
+        const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        onChange(Math.min(max, Math.max(min, value + d * (max - min) * 0.0625)));
+        onCommit?.();
+      }}
     >
-      {children}
-    </button>
+      <i style={{ width: `calc(24px + (100% - 24px) * ${f})` }} />
+      {icon}
+    </div>
   );
 }
 
 export function ControlCenter() {
   const open = useSystem((s) => s.controlCenter);
+  const shown = useLinger(open, 200);
+  return shown ? <Panel open={open} /> : null;
+}
+
+function Panel({ open }: { open: boolean }) {
   const s = useSettings();
   const media = useMedia();
   const battery = useBattery();
+  const awake = useAwake((x) => x.on);
   const [expand, setExpand] = useState<null | 'wifi' | 'bt' | 'focus' | 'display'>(null);
   const real = useNetwork();
-  if (!open) return null;
+  const set = useSystem((x) => x.set);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      if (expand) setExpand(null);
+      else set({ controlCenter: false });
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [open, expand, set]);
   const n = s.network;
-  const focusOn = !!s.focus.active;
+  const focus = FOCUS.find((f) => f.id === s.focus.active);
   const track = currentTrackName();
+  let i = 0;
+  const step = () => ({ ['--i' as string]: i++ });
+  const close = (fn: () => void) => () => {
+    set({ controlCenter: false });
+    fn();
+  };
 
-  if (expand) {
+  const round = (label: string, icon: ReactNode, on: boolean, run: () => void, color?: string) => (
+    <button className="cc-mod cc-round" data-on={on} aria-label={label} aria-pressed={on} title={label} style={{ ...step(), ['--c' as string]: color }} onClick={run}>{icon}</button>
+  );
+  const dot = (label: string, icon: ReactNode, on: boolean, run: () => void, color?: string) => (
+    <button className="cc-dot" data-on={on} aria-label={label} aria-pressed={on} style={{ ['--c' as string]: color }} onClick={(e) => { e.stopPropagation(); run(); }}>{icon}</button>
+  );
+
+  if (expand)
     return (
-      <div className="absolute right-[8px] top-[34px] z-[9200] w-[320px] menu-panel anim-pop" style={{ padding: 14, borderRadius: 22 }} onPointerDown={(e) => e.stopPropagation()}>
-        <button className="btn ghost mb-2 -ml-2 !justify-start" onClick={() => setExpand(null)}>
-          ‹ Control Center
-        </button>
-        {expand === 'wifi' && (
-          <>
-            <div className="flex items-center justify-between font-semibold text-[14px]">
-              Wi‑Fi
-              <Circle on={n.wifi} label="Wi-Fi" onClick={() => s.patch('network', { wifi: !n.wifi })}>
-                <WifiGlyph on={n.wifi} size={14} />
-              </Circle>
-            </div>
-            {n.wifi && (
-              <div className="mt-3 menu-item enabled w-full" style={{ paddingLeft: 6 }}>
-                <WifiGlyph on={real.online} strength={signalBars(real)} size={14} /> {n.ssid || linkLabel(real)}
-                <span className="ml-auto text-[11px] opacity-70">{real.online ? 'Connected' : 'Not Connected'}</span>
-              </div>
-            )}
-            <p className="text-[11px] muted mt-2">Status comes from your browser. Web pages can’t see nearby networks; the Wi‑Fi switch here only affects apps inside Golden Gate.</p>
-          </>
-        )}
-        {expand === 'bt' && (
-          <>
-            <div className="flex items-center justify-between font-semibold text-[14px]">
-              Bluetooth
-              <Circle on={n.bluetooth} label="Bluetooth" onClick={() => s.patch('network', { bluetooth: !n.bluetooth })}>
-                <Bluetooth size={15} />
-              </Circle>
-            </div>
-            {n.bluetooth &&
-              ['Magic Keyboard', 'Wireless Headphones', 'Trackpad'].map((d) => {
+      <div className="cc" data-open={open} onPointerDown={(e) => e.stopPropagation()}>
+        <div key={expand} className="cc-mod cc-panel">
+          <button className="flex items-center gap-1 border-0 bg-transparent p-0 mb-3 text-[13px] font-semibold text-white" onClick={() => setExpand(null)}><ChevronLeft size={16} /> Controls</button>
+          {expand === 'wifi' && (
+            <>
+              <div className="flex items-center justify-between text-[15px] font-semibold">Wi‑Fi {dot('Wi-Fi', <WifiGlyph on={n.wifi} size={17} />, n.wifi, () => s.patch('network', { wifi: !n.wifi }))}</div>
+              {n.wifi && <div className="cc-list mt-2"><WifiGlyph on={real.online} strength={signalBars(real)} size={15} /> {n.ssid || linkLabel(real)}<span className="ml-auto text-[11.5px] opacity-75">{real.online ? 'Connected' : 'Not Connected'}</span></div>}
+              <p className="text-[11.5px] opacity-70 leading-snug mt-2 mb-0">Status comes from your browser. Web pages can’t see nearby networks; this switch only affects apps inside Golden Gate.</p>
+            </>
+          )}
+          {expand === 'bt' && (
+            <>
+              <div className="flex items-center justify-between text-[15px] font-semibold">Bluetooth {dot('Bluetooth', <Bluetooth size={17} />, n.bluetooth, () => s.patch('network', { bluetooth: !n.bluetooth }))}</div>
+              {n.bluetooth && ['Magic Keyboard', 'Wireless Headphones', 'Trackpad'].map((d) => {
                 const c = n.btConnected.includes(d);
+                return <button key={d} className="cc-list" onClick={() => s.patch('network', { btConnected: c ? n.btConnected.filter((x) => x !== d) : [...n.btConnected, d] })}>{d}<span className="ml-auto text-[11.5px] opacity-75">{c ? 'Connected' : 'Not Connected'}</span></button>;
+              })}
+              <p className="text-[11.5px] opacity-70 mt-2 mb-0">Demo devices.</p>
+            </>
+          )}
+          {expand === 'focus' && (
+            <>
+              {FOCUS.map((f) => {
+                const on = s.focus.active === f.id;
                 return (
-                  <button key={d} className="menu-item enabled border-0 bg-transparent text-left w-full mt-1" style={{ paddingLeft: 6 }} onClick={() => s.patch('network', { btConnected: c ? n.btConnected.filter((x) => x !== d) : [...n.btConnected, d] })}>
-                    {d}
-                    <span className="ml-auto text-[11px] opacity-70">{c ? 'Connected' : 'Not Connected'}</span>
+                  <button key={f.id} className="cc-list" onClick={() => s.patch('focus', { active: on ? null : f.id, until: null })}>
+                    <span className="cc-dot" data-on={on} style={{ ['--c' as string]: f.color }}>{f.icon}</span>
+                    <span className="font-semibold">{f.label}</span>
+                    {on && <span className="ml-auto text-[11.5px] opacity-75">On</span>}
                   </button>
                 );
               })}
-            <p className="text-[11px] muted mt-2">Simulated devices.</p>
-          </>
-        )}
-        {expand === 'focus' && (
-          <div className="flex flex-col gap-2">
-            {FOCUS.map((f) => (
-              <button
-                key={f.id}
-                className="flex items-center gap-3 p-2 rounded-[12px] border-0 text-left"
-                style={{ background: s.focus.active === f.id ? f.color : 'rgba(128,128,128,.15)', color: s.focus.active === f.id ? '#fff' : 'var(--text)' }}
-                onClick={() => s.patch('focus', { active: s.focus.active === f.id ? null : f.id, until: null })}
-              >
-                <span className="w-7 h-7 rounded-full grid place-items-center" style={{ background: s.focus.active === f.id ? 'rgba(255,255,255,.25)' : f.color, color: '#fff' }}>
-                  {f.icon}
-                </span>
-                {f.label}
-              </button>
-            ))}
-            {focusOn && (
-              <button className="btn" onClick={() => s.patch('focus', { until: Date.now() + 3600000 })}>
-                Keep on for 1 hour
-              </button>
-            )}
-            <p className="text-[11px] muted">While a Focus is on, notification banners and sounds are silenced. They still collect in Notification Center.</p>
-          </div>
-        )}
-        {expand === 'display' && (
-          <div className="flex flex-col gap-3">
-            <div className="font-semibold">Display</div>
-            <Slider value={s.display.brightness} min={0.3} max={1} onChange={(v) => s.patch('display', { brightness: v })} ariaLabel="Brightness" />
-            <div className="flex gap-2">
-              <button className={`btn flex-1 ${s.appearance === 'dark' ? 'primary' : ''}`} onClick={() => s.set({ appearance: s.appearance === 'dark' ? 'light' : 'dark' })}>
-                <Contrast size={14} /> Dark Mode
-              </button>
-              <button className={`btn flex-1 ${s.display.nightShift ? 'primary' : ''}`} onClick={() => s.patch('display', { nightShift: !s.display.nightShift })}>
-                <Sun size={14} /> Night Shift
-              </button>
-            </div>
-            <button className="btn" onClick={() => openSettings('displays')}>
-              Display Settings…
-            </button>
-          </div>
-        )}
+              {focus && <button className="cc-list justify-center" onClick={() => s.patch('focus', { until: Date.now() + 3600000 })}>{s.focus.until ? 'Turns off in an hour' : 'For 1 hour'}</button>}
+              <p className="text-[11.5px] opacity-70 leading-snug mt-2 mb-0">Silences banners and sounds. Notifications still collect in Notification Center.</p>
+            </>
+          )}
+          {expand === 'display' && (
+            <>
+              <div className="text-[15px] font-semibold mb-3">Display</div>
+              <Slide label="Brightness" icon={<Sun size={14} />} value={s.display.brightness} min={0.3} onChange={(v) => s.patch('display', { brightness: v })} />
+              <div className="flex justify-around mt-4 text-[11.5px] text-center">
+                {([['Dark Mode', <Contrast key="a" size={18} />, s.appearance === 'dark', () => s.set({ appearance: s.appearance === 'dark' ? 'light' : 'dark' }), '#8e8e93'], ['Night Shift', <SunMedium key="b" size={18} />, s.display.nightShift, () => s.patch('display', { nightShift: !s.display.nightShift }), '#ff9500'], ['Full Screen', <Maximize key="c" size={17} />, !!document.fullscreenElement, toggleBrowserFullscreen, '#0a84ff']] as const).map(([l, ic, on, run, c]) => (
+                  <div key={l} className="flex flex-col items-center gap-[6px]">{dot(l, ic, on, run, c)}{l}</div>
+                ))}
+              </div>
+              <button className="cc-list justify-center mt-3" onClick={close(() => openSettings('displays'))}>Display Settings…</button>
+            </>
+          )}
+        </div>
       </div>
     );
-  }
 
   return (
-    <div className="absolute right-[8px] top-[34px] z-[9200] w-[332px] rounded-[24px] p-[10px] glass-strong liquid anim-pop" onPointerDown={(e) => e.stopPropagation()} style={{ color: 'var(--text)' }}>
-      <div className="grid grid-cols-2 gap-[10px]">
-        <Tile className="row-span-2 flex flex-col gap-[10px]">
-          {[
-            {
-              k: 'wifi' as const,
-              on: n.wifi,
-              icon: <WifiGlyph on={n.wifi} size={14} />,
-              label: 'Wi‑Fi',
-              sub: networkSummary(real, n.wifi, n.ssid),
-              toggle: () => s.patch('network', { wifi: !n.wifi }),
-            },
-            { k: 'bt' as const, on: n.bluetooth, icon: <Bluetooth size={15} />, label: 'Bluetooth', sub: n.bluetooth ? 'On' : 'Off', toggle: () => s.patch('network', { bluetooth: !n.bluetooth }) },
-            {
-              k: null,
-              on: n.airdrop !== 'off',
-              icon: <Radio size={15} />,
-              label: 'AirDrop',
-              sub: n.airdrop === 'off' ? 'Receiving Off' : n.airdrop === 'contacts' ? 'Contacts Only' : 'Everyone for 10 Minutes',
-              toggle: () => s.patch('network', { airdrop: n.airdrop === 'off' ? 'contacts' : n.airdrop === 'contacts' ? 'everyone' : 'off' }),
-            },
-          ].map((row) => (
-            <div key={row.label} className="flex items-center gap-[9px] cursor-default" onClick={() => row.k && setExpand(row.k)}>
-              <Circle on={row.on} label={row.label} onClick={row.toggle}>
-                {row.icon}
-              </Circle>
-              <div className="min-w-0">
-                <div className="text-[12.5px] font-semibold leading-tight">{row.label}</div>
-                <div className="text-[11px] muted truncate leading-tight">{row.sub}</div>
-              </div>
-            </div>
-          ))}
-        </Tile>
-        <Tile className="flex items-center gap-[9px] cursor-default" onClick={() => setExpand('focus')}>
-          <Circle on={focusOn} label="Focus" onClick={() => s.patch('focus', { active: focusOn ? null : 'dnd', until: null })}>
-            <Moon size={15} fill={focusOn ? 'currentColor' : 'none'} />
-          </Circle>
-          <div className="min-w-0">
-            <div className="text-[12.5px] font-semibold leading-tight">{focusOn ? FOCUS.find((f) => f.id === s.focus.active)?.label : 'Focus'}</div>
-            {focusOn && <div className="text-[11px] muted leading-tight">On</div>}
+    <div className="cc" data-open={open} role="dialog" aria-label="Control Center" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="cc-mod col-span-2 row-span-2 p-[13px] flex flex-col justify-between" style={step()}>
+        {([
+          ['wifi', 'Wi‑Fi', networkSummary(real, n.wifi, n.ssid), <WifiGlyph key="w" on={n.wifi} size={17} />, n.wifi, () => s.patch('network', { wifi: !n.wifi })],
+          ['bt', 'Bluetooth', n.bluetooth ? 'On' : 'Off', <Bluetooth key="b" size={17} />, n.bluetooth, () => s.patch('network', { bluetooth: !n.bluetooth })],
+          [null, 'AirDrop', n.airdrop === 'off' ? 'Off' : n.airdrop === 'contacts' ? 'Contacts Only' : 'Everyone', <Radio key="a" size={17} />, n.airdrop !== 'off', () => s.patch('network', { airdrop: n.airdrop === 'off' ? 'contacts' : n.airdrop === 'contacts' ? 'everyone' : 'off' })],
+        ] as const).map(([k, label, sub, icon, on, toggle]) => (
+          <div key={label} className="flex items-center gap-[10px]" onClick={() => k && setExpand(k)}>
+            {dot(label, icon, on, toggle)}
+            <div className="min-w-0 leading-[1.2]"><div className="text-[12.5px] font-semibold">{label}</div><div className="text-[11px] opacity-75 truncate">{sub}</div></div>
           </div>
-          <ChevronRight size={14} className="ml-auto opacity-50" />
-        </Tile>
-        <div className="grid grid-cols-2 gap-[10px]">
-          <Tile className="grid place-items-center cursor-default" onClick={() => s.set({ appearance: s.appearance === 'dark' ? 'light' : 'dark' })}>
-            <div className="flex flex-col items-center gap-1" title="Dark Mode">
-              <Contrast size={18} />
-              <span className="text-[10px] font-medium">{s.appearance === 'dark' ? 'Dark' : 'Light'}</span>
-            </div>
-          </Tile>
-          <Tile className="grid place-items-center cursor-default" onClick={toggleBrowserFullscreen}>
-            <div className="flex flex-col items-center gap-1" title="Full Screen">
-              <Maximize size={17} />
-              <span className="text-[10px] font-medium">Full Screen</span>
-            </div>
-          </Tile>
-        </div>
-        <Tile className="col-span-2">
-          <div className="text-[12.5px] font-semibold mb-[7px] flex items-center justify-between">
-            Display
-            <button className="border-0 bg-transparent p-0 opacity-60" onClick={() => setExpand('display')} aria-label="Display options">
-              <ChevronRight size={14} />
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <Sun size={14} className="opacity-70" />
-            <Slider value={s.display.brightness} min={0.3} max={1} onChange={(v) => s.patch('display', { brightness: v })} ariaLabel="Brightness" />
-          </div>
-        </Tile>
-        <Tile className="col-span-2">
-          <div className="text-[12.5px] font-semibold mb-[7px]">Sound</div>
-          <div className="flex items-center gap-2">
-            <Volume2 size={14} className="opacity-70" />
-            <Slider value={s.sound.muted ? 0 : s.sound.volume} onChange={(v) => s.patch('sound', { volume: v, muted: v === 0 })} onCommit={() => s.sound.volumeFeedback && playUi('volume')} ariaLabel="Volume" />
-          </div>
-        </Tile>
-        <Tile className="col-span-2 flex items-center gap-3">
-          <div className="w-[42px] h-[42px] rounded-[9px] flex-none grid place-items-center" style={{ background: 'linear-gradient(135deg,#ff6f88,#f7213d)' }}>
-            <Play size={18} fill="#fff" color="#fff" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[12.5px] font-semibold truncate">{track ?? 'Not Playing'}</div>
-            <div className="text-[11px] muted">{media.source === 'podcasts' ? 'Podcasts' : 'Music'}</div>
-          </div>
-          <button className="tb-btn" aria-label="Previous" disabled={!track} onClick={media.prev}>
-            <SkipBack size={16} fill="currentColor" />
-          </button>
-          <button className="tb-btn" aria-label={media.playing ? 'Pause' : 'Play'} disabled={!track} onClick={media.toggle}>
-            {media.playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-          </button>
-          <button className="tb-btn" aria-label="Next" disabled={!track} onClick={media.next}>
-            <SkipForward size={16} fill="currentColor" />
-          </button>
-        </Tile>
-        <Tile className="flex items-center gap-2 cursor-default" onClick={() => void takeScreenshot('screen')}>
-          <Camera size={16} />
-          <span className="text-[12px] font-medium">Screenshot</span>
-        </Tile>
-        <Tile className="flex items-center gap-2 cursor-default" onClick={() => openSettings('battery')}>
-          {battery.supported ? (
-            <>
-              <BatteryGlyph level={battery.level} charging={battery.charging} />
-              <span className="text-[12px] font-medium tabular-nums">{battery.level != null ? `${Math.round(battery.level * 100)}%` : '—'}</span>
-            </>
-          ) : (
-            <span className="text-[11.5px] muted">Battery info unavailable</span>
-          )}
-        </Tile>
+        ))}
       </div>
-      <button className="btn ghost w-full mt-2 text-[12px]" onClick={() => openSettings('controlcenter')}>
-        Edit Controls…
+      <div className="cc-mod col-span-2 row-span-2 p-[13px] flex flex-col justify-between" style={step()}>
+        <div className="flex items-center gap-[10px] min-w-0" onClick={close(() => openApp(media.source === 'podcasts' ? 'podcasts' : 'music'))}>
+          <div className="w-art" data-playing={media.playing} style={{ width: 44, height: 44 }}><i /><i /><i /><i /></div>
+          <div className="min-w-0 leading-[1.25]"><div className="text-[12.5px] font-semibold truncate">{track ?? 'Not Playing'}</div><div className="text-[11px] opacity-75">{media.source === 'podcasts' ? 'Podcasts' : 'Music'}</div></div>
+        </div>
+        <div className="h-[4px] rounded-full overflow-hidden bg-white/25"><div className="h-full rounded-full bg-white" style={{ width: `${media.duration ? (media.position / media.duration) * 100 : 0}%` }} /></div>
+        <div className="flex justify-center gap-5" style={{ opacity: track ? 1 : 0.45 }}>
+          <button className="border-0 bg-transparent p-0 text-white" aria-label="Previous" disabled={!track} onClick={media.prev}><SkipBack size={19} fill="currentColor" /></button>
+          <button className="border-0 bg-transparent p-0 text-white" aria-label={media.playing ? 'Pause' : 'Play'} disabled={!track} onClick={media.toggle}>{media.playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}</button>
+          <button className="border-0 bg-transparent p-0 text-white" aria-label="Next" disabled={!track} onClick={media.next}><SkipForward size={19} fill="currentColor" /></button>
+        </div>
+      </div>
+      <div className="cc-mod cc-pill col-span-2" style={{ ...step(), borderRadius: 36 }} onClick={() => setExpand('focus')}>
+        {dot('Focus', focus?.icon ?? <Moon size={17} />, !!focus, () => s.patch('focus', { active: focus ? null : 'dnd', until: null }), focus?.color ?? '#5e5ce6')}
+        <div className="leading-[1.2]"><div className="text-[12.5px] font-semibold">{focus?.label ?? 'Focus'}</div>{focus && <div className="text-[11px] opacity-75">On</div>}</div>
+      </div>
+      {round('Stage Manager', <Layers size={24} />, s.desktop.stageManager, () => s.patch('desktop', { stageManager: !s.desktop.stageManager }), '#0a84ff')}
+      {round('Full Screen', <Maximize size={22} />, !!document.fullscreenElement, toggleBrowserFullscreen, '#0a84ff')}
+      <div className="cc-mod col-span-4 px-4 py-[11px] flex flex-col justify-between" style={{ ...step(), borderRadius: 30 }}>
+        <div className="text-[12px] font-semibold flex justify-between" onClick={() => setExpand('display')}>Display <span className="opacity-60">›</span></div>
+        <Slide label="Brightness" icon={<Sun size={14} />} value={s.display.brightness} min={0.3} onChange={(v) => s.patch('display', { brightness: v })} />
+      </div>
+      <div className="cc-mod col-span-4 px-4 py-[11px] flex flex-col justify-between" style={{ ...step(), borderRadius: 30 }}>
+        <div className="text-[12px] font-semibold">Sound</div>
+        <Slide label="Volume" icon={s.sound.muted || !s.sound.volume ? <VolumeX size={14} /> : <Volume2 size={14} />} value={s.sound.muted ? 0 : s.sound.volume} onChange={(v) => s.patch('sound', { volume: v, muted: v === 0 })} onCommit={() => s.sound.volumeFeedback && playUi('volume')} />
+      </div>
+      {round('Dark Mode', <Contrast size={23} />, s.appearance === 'dark', () => s.set({ appearance: s.appearance === 'dark' ? 'light' : 'dark' }), '#1c1c1e')}
+      {round('Night Shift', <SunMedium size={24} />, s.display.nightShift, () => s.patch('display', { nightShift: !s.display.nightShift }), '#ff9500')}
+      {round('Keep Awake', <Coffee size={22} />, awake, () => void setAwake(!awake), '#a2643a')}
+      {round('Screenshot', <Camera size={22} />, false, close(() => setTimeout(() => void takeScreenshot('screen'), 260)))}
+      {round('Ask Siri', <SiriGlyph size={30} />, false, close(() => openSiri()))}
+      {round('Timer, 5 minutes', <Timer size={23} />, false, close(() => startTimer(5, 'Timer')))}
+      {round('Calculator', <Calculator size={22} />, false, close(() => openApp('calculator')))}
+      <button className="cc-mod cc-round" aria-label="Battery" title="Battery settings" style={step()} onClick={close(() => openSettings('battery'))}>
+        {battery.supported && battery.level != null ? <span className="flex flex-col items-center gap-[3px]"><BatteryGlyph level={battery.level} charging={battery.charging} /><span className="text-[11px] font-semibold tabular-nums">{Math.round(battery.level * 100)}%</span></span> : <span className="text-[10px] opacity-75 leading-tight px-1">Battery unknown</span>}
       </button>
+      <button className="col-span-4 border-0 bg-transparent text-[12px] font-semibold text-white h-[26px]" style={{ ...step(), textShadow: '0 1px 3px rgba(0,0,0,.6)' }} onClick={close(() => openSettings('controlcenter'))}>Edit Controls</button>
     </div>
   );
 }

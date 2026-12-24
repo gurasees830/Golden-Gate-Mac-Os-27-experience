@@ -6,7 +6,7 @@ import { useClockData } from '../stores/clockData';
 import { useCalendar, useMail, useMessages, useReminders } from '../stores/data';
 import { systemNow } from '../lib/clock';
 import { pt, deskSize } from '../lib/screen';
-import { lockScreen, showDesktopToggle, sleep } from './actions';
+import { lockScreen, missionControl, showDesktopToggle, sleep } from './actions';
 import { playAlert } from '../lib/sound';
 import { pad } from '../lib/format';
 import { isInstalled } from '../stores/apps';
@@ -120,6 +120,12 @@ export function useSystemTicker(active: boolean) {
         const sys = useSystem.getState();
         if (sys.power !== 'desktop') return;
         switch (action) {
+          case 'mission':
+            missionControl('all');
+            break;
+          case 'expose':
+            missionControl('app');
+            break;
           case 'launchpad':
             sys.set({ launchpad: !sys.launchpad });
             break;

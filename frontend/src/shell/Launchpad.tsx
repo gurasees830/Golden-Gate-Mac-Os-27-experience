@@ -9,6 +9,7 @@ import { openApp } from './actions';
 import { pt } from '../lib/screen';
 import type { AppDefinition } from '../types';
 import { Wallpaper } from './Wallpaper';
+import { useLinger } from '../lib/presence';
 
 const COLS = 7;
 const ROWS = 5;
@@ -52,6 +53,7 @@ export function Launchpad() {
   const [drag, setDrag] = useState<{ id: string; x: number; y: number; over: number } | null>(null);
   const wheelLock = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const shown = useLinger(open, 240);
 
   const apps = useMemo(() => {
     const list = launchableApps({ installed, removed });
@@ -90,7 +92,7 @@ export function Launchpad() {
     if (page >= pages) setPage(pages - 1);
   }, [pages, page]);
 
-  if (!open) return null;
+  if (!shown) return null;
 
   const onIconDown = (e: React.PointerEvent, app: AppDefinition) => {
     if (e.button !== 0) return;
@@ -132,7 +134,8 @@ export function Launchpad() {
 
   return (
     <div
-      className="absolute inset-0 z-[8500] anim-fade"
+      className="lp"
+      data-open={open}
       onPointerDown={() => (jiggle ? setJiggle(false) : set({ launchpad: false }))}
       onWheel={(e) => {
         const now = Date.now();
@@ -146,7 +149,7 @@ export function Launchpad() {
       onContextMenu={(e) => e.preventDefault()}
     >
       <Wallpaper blur={40} dim={0.18} />
-      <div className="absolute inset-0 flex flex-col items-center pt-[52px]" style={{ color: '#fff' }}>
+      <div className="lp-stage">
         <div onPointerDown={(e) => e.stopPropagation()}>
           <SearchField ref={inputRef} width={260} value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} onClear={() => setQ('')} aria-label="Search apps" />
         </div>
@@ -154,8 +157,8 @@ export function Launchpad() {
           {categories.map((c) => (
             <button
               key={c}
-              className="h-[24px] px-3 rounded-full border-0 text-[12px] font-medium"
-              style={{ background: c === cat ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.18)', color: c === cat ? '#000' : '#fff' }}
+              className="lp-cat"
+              data-on={c === cat}
               onClick={() => {
                 setCat(c);
                 setPage(0);
@@ -166,7 +169,7 @@ export function Launchpad() {
           ))}
         </div>
         <div className="flex-1 w-full overflow-hidden relative mt-4">
-          <div className="absolute inset-0 flex transition-transform duration-500" style={{ transform: `translateX(-${page * 100}%)`, transitionTimingFunction: 'cubic-bezier(.2,.9,.25,1)' }}>
+          <div className="lp-pages" style={{ transform: `translateX(-${page * 100}%)` }}>
             {Array.from({ length: pages }, (_, pi) => (
               <div key={pi} className="w-full h-full flex-none flex justify-center">
                 <div className="grid gap-y-[18px] gap-x-[10px] content-start pt-6" style={{ gridTemplateColumns: `repeat(${COLS}, 128px)` }}>
@@ -176,8 +179,8 @@ export function Launchpad() {
                       <div
                         key={a.id}
                         data-lp-index={idx}
-                        className="flex flex-col items-center gap-[6px] relative"
-                        style={{ opacity: drag?.id === a.id ? 0.3 : 1, animation: jiggle && !a.system ? `gg-jiggle .28s ${(i % 3) * 0.05}s infinite alternate` : undefined, outline: drag && drag.over === idx && drag.id !== a.id ? '2px dashed rgba(255,255,255,.6)' : undefined, borderRadius: 18 }}
+                        className="lp-app"
+                        style={{ opacity: drag?.id === a.id ? 0.3 : 1, ['--dx' as string]: (i % COLS) - (COLS - 1) / 2, ['--dy' as string]: Math.floor(i / COLS) - 1.5, animation: jiggle && !a.system ? `gg-jiggle .28s ${(i % 3) * 0.05}s infinite alternate` : undefined, outline: drag && drag.over === idx && drag.id !== a.id ? '2px dashed rgba(255,255,255,.6)' : undefined, borderRadius: 18 }}
                         onPointerDown={(e) => onIconDown(e, a)}
                       >
                         <div style={{ filter: 'drop-shadow(0 4px 10px rgba(0,0,0,.3))' }}>

@@ -28,6 +28,7 @@ export default function Notes({ win }: AppProps) {
   const saveTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
+    if (win.args?.newNote) return newNote();
     const id = win.args?.noteId as string | undefined;
     if (id) {
       const n = notes.find((x) => x.id === id);

@@ -43,6 +43,7 @@ export function preloadApps() {
 export const APPS: AppDefinition[] = [
   { id: 'finder', name: 'Finder', component: L(() => import('./finder/Finder')), window: { width: 980, height: 600, minWidth: 560, minHeight: 340 }, category: 'System', system: true, preinstalled: true },
   { id: 'launchpad', name: 'Launchpad', component: L(() => import('./misc/Empty')), window: { width: 10, height: 10, minWidth: 10, minHeight: 10 }, category: 'System', system: true, preinstalled: true, hidden: true },
+  { id: 'siri', name: 'Siri', component: L(() => import('./siri/Siri')), window: { width: 920, height: 640, minWidth: 560, minHeight: 400, singleton: true }, category: 'Productivity', system: true, preinstalled: true },
   { id: 'safari', name: 'Safari', component: L(() => import('./safari/Safari')), window: { width: 1120, height: 720, minWidth: 520, minHeight: 360 }, category: 'Productivity', preinstalled: true, opens: ['text/html'],
     store: { subtitle: 'Browse with tabs, bookmarks and history', description: 'A tabbed web browser for the simulator with bookmarks, history, a start page and built-in help pages. Websites that allow embedding open inside the window; others open in a new browser tab.', version: '27.0', sizeMB: 48, whatsNew: 'Compact tab bar and a refreshed start page.', features: ['Tabs', 'Bookmarks', 'History', 'Start Page'], status: 'implemented' } },
   { id: 'messages', name: 'Messages', component: L(() => import('./messages/Messages')), window: { width: 880, height: 600, minWidth: 560, minHeight: 360 }, category: 'Social', preinstalled: true,

@@ -11,7 +11,9 @@ export const isFramed = (() => {
   }
 })();
 
-export const APP_VERSION = '1.0.0';
+declare const __BUILD__: { version: string } | undefined;
+/** Comes from package.json when the app is built. */
+export const APP_VERSION: string = (typeof __BUILD__ !== 'undefined' && __BUILD__?.version) || 'dev';
 export const OS_NAME = 'Golden Gate';
 
 /**

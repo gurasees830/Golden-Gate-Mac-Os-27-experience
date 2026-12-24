@@ -7,6 +7,7 @@ import { WALLPAPERS, WALLPAPER_COLORS, thumbUrl } from '../../shell/Wallpaper';
 import { PaneHeader } from './Settings';
 import { useSystem } from '../../stores/system';
 import { FileIcon } from '../../icons/FileIcon';
+import { AppIcon } from '../../icons/AppIcon';
 import { PANES } from '../settingsPanes';
 
 export function AppearancePane() {
@@ -52,13 +53,40 @@ export function AppearancePane() {
           <Toggle on={s.wallpaperTinting} onChange={(v) => s.set({ wallpaperTinting: v })} />
         </Row>
       </Group>
-      <Group title="Liquid Glass" footer="Golden Gate 27 lets you choose how see-through glass surfaces are, from Clear to Tinted. Affects menus, the Dock, toolbars and sidebars.">
-        <Row label="Transparency">
-          <span className="text-[11px] muted">Clear</span>
-          <div className="w-[180px]">
-            <Slider value={s.glassTint} onChange={(v) => s.set({ glassTint: v })} ariaLabel="Glass tint" />
+      <Group title="Liquid Glass" footer="One slider for every glass surface: the Dock, menus, widgets, toolbars and sidebars. Clear lets the wallpaper shine through; Tinted makes text easier to read.">
+        <div className="px-3 pt-3 pb-2">
+          <GlassPreview />
+          <div className="notched mt-3">
+            <Slider value={s.glassTint} onChange={(v) => s.set({ glassTint: Math.abs(v - 0.5) < 0.035 ? 0.5 : v })} ariaLabel="Liquid Glass" />
+            <div className="notches" aria-hidden="true"><i /><i /><i /></div>
           </div>
-          <span className="text-[11px] muted">Tinted</span>
+          <div className="flex justify-between text-[11px] muted mt-[11px]"><span>Clear</span><span>Standard</span><span>Tinted</span></div>
+        </div>
+      </Group>
+      <Group title="Icon style" footer="Applies to every app icon in the Dock, Launchpad and Finder.">
+        <div className="flex justify-around py-3 px-2">
+          {(['default', 'dark', 'clear', 'tinted'] as const).map((m) => (
+            <button key={m} className="flex flex-col items-center gap-[6px] border-0 bg-transparent" onClick={() => s.set({ iconStyle: m })} aria-pressed={s.iconStyle === m}>
+              <span className="icon-style" data-on={s.iconStyle === m} data-style={m}><i /><i /><i /><i /></span>
+              <span className="text-[11.5px] capitalize">{m}</span>
+            </button>
+          ))}
+        </div>
+        {s.iconStyle === 'tinted' && (
+          <Row label="Tint">
+            <div className="flex gap-[7px]">
+              {['#5b8def', '#8b6cf0', '#e0588f', '#ef6a4c', '#e8a53a', '#4bb46a', '#3bb6c4', '#8f95a3'].map((c) => (
+                <button key={c} aria-label={`Tint ${c}`} className="w-[18px] h-[18px] rounded-full border-0 p-0 grid place-items-center" style={{ background: c }} onClick={() => s.set({ iconTint: c })}>
+                  {s.iconTint === c && <span className="w-[6px] h-[6px] rounded-full bg-white" />}
+                </button>
+              ))}
+              <input type="color" aria-label="Custom tint" className="w-[26px] h-[20px] border-0 bg-transparent p-0" value={s.iconTint} onChange={(e) => s.set({ iconTint: e.target.value })} />
+            </div>
+          </Row>
+        )}
+        <Row label="Desktop widgets">
+          <button className="btn" onClick={() => useSystem.getState().set({ widgetGallery: true })}>Edit…</button>
+          <Popup value={s.desktop.widgetStyle} onChange={(v) => s.patch('desktop', { widgetStyle: v })} options={[{ value: 'auto', label: 'Automatic' }, { value: 'color', label: 'Full Color' }, { value: 'dim', label: 'Dim' }]} />
         </Row>
       </Group>
       <Group>
@@ -67,6 +95,19 @@ export function AppearancePane() {
         </Row>
       </Group>
     </>
+  );
+}
+
+/** A strip of the current wallpaper under real glass, so the slider's effect is visible right here. */
+function GlassPreview() {
+  const wp = useSettings((s) => s.wallpaper.id);
+  const w = WALLPAPERS.find((x) => x.id === wp) ?? WALLPAPERS[0];
+  return (
+    <div className="h-[84px] rounded-[12px] overflow-hidden relative bg-cover" style={{ backgroundImage: `url(${thumbUrl(w.file ?? w.dynamic!.light)})`, backgroundPosition: '40% 55%' }}>
+      <div className="lg absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex gap-[7px] p-[7px] rounded-[17px]">
+        {['finder', 'safari', 'messages', 'music', 'settings'].map((id) => <AppIcon key={id} id={id} size={34} />)}
+      </div>
+    </div>
   );
 }
 
@@ -115,7 +156,9 @@ export function ControlCenterPane() {
         {t('sound', 'Sound')}
         {t('battery', 'Battery')}
         {t('focus', 'Focus')}
+        {t('liveActivities', 'Live Activities')}
         {t('nowPlaying', 'Now Playing')}
+        {t('siri', 'Siri')}
         {t('spotlight', 'Spotlight')}
       </Group>
       <Group title="Menu Bar">
@@ -143,6 +186,8 @@ export function ControlCenterPane() {
 
 const CORNER_OPTIONS: { value: HotCorner; label: string }[] = [
   { value: 'none', label: '—' },
+  { value: 'mission', label: 'Mission Control' },
+  { value: 'expose', label: 'Application Windows' },
   { value: 'launchpad', label: 'Launchpad' },
   { value: 'notifications', label: 'Notification Center' },
   { value: 'controlcenter', label: 'Control Center' },
@@ -194,6 +239,10 @@ export function DesktopDockPane() {
         {t('showRecents', 'Show suggested and recent apps in Dock')}
       </Group>
       <Group title="Desktop">
+        <Row label="Show widgets on Desktop">
+          <button className="btn" disabled={!desk.showWidgets} onClick={() => useSystem.getState().set({ widgetGallery: true })}>Edit Widgets…</button>
+          <Toggle on={desk.showWidgets} onChange={(v) => patch('desktop', { showWidgets: v })} />
+        </Row>
         <Row label="Show items on Desktop">
           <Toggle on={desk.showItems} onChange={(v) => patch('desktop', { showItems: v })} />
         </Row>
@@ -204,6 +253,11 @@ export function DesktopDockPane() {
         </Row>
         <Row label="Click wallpaper to reveal desktop">
           <Toggle on={desk.clickWallpaperToReveal} onChange={(v) => patch('desktop', { clickWallpaperToReveal: v })} />
+        </Row>
+      </Group>
+      <Group title="Stage Manager" footer="Keeps the app you’re using in the centre and tucks your other recent apps to the side.">
+        <Row label="Stage Manager">
+          <Toggle on={desk.stageManager} onChange={(v) => patch('desktop', { stageManager: v })} />
         </Row>
       </Group>
       <Group title="Windows">
@@ -227,6 +281,8 @@ export function DesktopDockPane() {
 
 export function DisplaysPane() {
   const d = useSettings((s) => s.display);
+  const immersive = useSettings((s) => s.immersive);
+  const set = useSettings((s) => s.set);
   const patch = useSettings((s) => s.patch);
   const scales = [
     { v: 1.3, l: 'Larger Text' },
@@ -257,6 +313,9 @@ export function DisplaysPane() {
           <div className="w-[200px]">
             <Slider value={d.brightness} min={0.3} max={1} onChange={(v) => patch('display', { brightness: v })} ariaLabel="Brightness" />
           </div>
+        </Row>
+        <Row label="Fill the screen at login" sub="Hides the browser and lets shortcuts like Ctrl+W and Alt+Tab reach this desktop.">
+          <Toggle on={immersive} onChange={(v) => set({ immersive: v })} />
         </Row>
         <Row label="True Tone">
           <Toggle on={d.trueTone} onChange={(v) => patch('display', { trueTone: v })} />

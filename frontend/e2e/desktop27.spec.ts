@@ -1,0 +1,141 @@
+import { test, expect, type Page } from '@playwright/test';
+import { bootToDesktop, dock, focused } from './helpers';
+
+/** Average contrast between neighbouring pixels in part of the screen. Blur brings it down. */
+async function sharpness(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let sum = 0;
+    for (let y = 1; y < c.height; y++) for (let x = 1; x < c.width; x++) {
+      const i = (y * c.width + x) * 4;
+      sum += Math.abs(d[i] - d[i - 4]) + Math.abs(d[i] - d[i - c.width * 4]);
+    }
+    return sum / (c.width * c.height);
+  }, png);
+}
+
+test.describe('macOS 27 features', () => {
+  test('an open menu blurs what is behind it', async ({ page }) => {
+    await bootToDesktop(page);
+    // fine stripes on the desktop: sharp when seen directly, gone when seen through glass
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:absolute;inset:0;background:repeating-linear-gradient(90deg,#000 0 2px,#fff 2px 4px)';
+      document.querySelector('.desk-layer')!.append(d);
+    });
+    await page.locator('[data-menu-id="system"]').click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByText('Restart…')).toBeVisible();
+    await page.mouse.move(700, 600);
+    await page.waitForTimeout(400);
+    const box = (await menu.boundingBox())!;
+    const clip = { x: box.x + 7, y: box.y + 12, width: 8, height: 150 }; // the empty margin left of the labels
+    const blurred = await sharpness(page, clip);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    const plain = await sharpness(page, clip);
+    expect(blurred).toBeLessThan(plain * 0.15);
+  });
+
+  test('menus and pop-up buttons work from the keyboard', async ({ page }) => {
+    await bootToDesktop(page);
+    await page.locator('[data-menu-id="system"]').click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(focused(page).locator('.sb-item', { hasText: 'Wallpaper' })).toBeVisible();
+    const size = focused(page).locator('select').first();
+    await size.click();
+    await expect(page.getByRole('menuitem', { name: 'Large' })).toBeVisible();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(size).toHaveValue('large');
+  });
+
+  test('widgets can be added, moved and removed', async ({ page }) => {
+    await bootToDesktop(page);
+    await expect(page.locator('[data-widget]')).toHaveCount(3);
+    await page.mouse.click(760, 500, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Edit Widgets…' }).click();
+    const gallery = page.getByRole('dialog', { name: 'Widget gallery' });
+    await gallery.getByLabel('Search widgets').fill('countdown');
+    await gallery.getByRole('button', { name: 'Add Countdown, Small' }).click();
+    await expect(page.locator('[data-widget]')).toHaveCount(4);
+    const added = page.getByRole('group', { name: 'Countdown widget' });
+    await gallery.getByRole('button', { name: 'Done' }).click();
+    await expect(gallery).toBeHidden();
+    await page.waitForTimeout(500);
+    const from = (await added.boundingBox())!;
+    await page.mouse.move(from.x + 60, from.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 400, from.y - 100, { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(async () => (await added.boundingBox())!.x).toBeGreaterThan(from.x + 250);
+    await added.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Remove Widget' }).click();
+    await expect(page.locator('[data-widget]')).toHaveCount(3);
+  });
+
+  test('Visual Intelligence reads the screen and makes a calendar event', async ({ page }) => {
+    await bootToDesktop(page);
+    await dock(page, 'Notes').click();
+    const note = focused(page).locator('[contenteditable="true"]').first();
+    await note.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Dentist tomorrow at 4pm');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Control+Shift+6');
+    const line = (await note.getByText('Dentist tomorrow').boundingBox())!;
+    await page.mouse.move(line.x - 6, line.y - 6);
+    await page.mouse.down();
+    await page.mouse.move(line.x + line.width + 6, line.y + line.height + 6, { steps: 6 });
+    await page.mouse.up();
+    const panel = page.getByRole('dialog', { name: 'Visual Intelligence' });
+    await expect(panel).toContainText('Dentist tomorrow at 4pm');
+    await panel.getByRole('button', { name: /Add to Calendar/ }).click();
+    await expect(focused(page).getByText('Dentist').first()).toBeVisible();
+  });
+
+  test('icon styles, Stage Manager and full screen', async ({ page }) => {
+    await bootToDesktop(page);
+    await dock(page, 'Notes').click();
+    await dock(page, 'System Settings').click();
+    await focused(page).locator('.sb-item', { hasText: 'Appearance' }).click();
+    await focused(page).getByRole('button', { name: 'tinted' }).click();
+    await expect(page.locator('.dock [filter="url(#ico-tint)"]').first()).toBeAttached();
+    await page.getByRole('button', { name: 'Control Center' }).click();
+    await page.getByRole('button', { name: 'Stage Manager' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.stage-strip, [data-stage-strip]').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Control Center' }).click();
+    await page.getByRole('button', { name: 'Stage Manager' }).click();
+    await page.keyboard.press('Escape');
+    await focused(page).getByRole('button', { name: /full screen/i }).first().click();
+    await expect(page.locator('.menubar')).toHaveCSS('transform', /matrix/);
+  });
+
+  test('locking keeps apps running', async ({ page }) => {
+    await bootToDesktop(page);
+    await dock(page, 'Terminal').click();
+    await focused(page).locator('.xterm').click();
+    await page.keyboard.type('echo still running');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-menu-id="system"]').click();
+    await page.getByRole('menuitem', { name: 'Lock Screen' }).click();
+    await expect(page.getByRole('button', { name: /^Log in as/ })).toBeVisible();
+    await page.mouse.click(700, 420);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Enter');
+    await expect(focused(page).locator('.xterm-rows')).toContainText('still running');
+  });
+});

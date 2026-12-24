@@ -101,7 +101,6 @@
 [data-transparency="reduced"] .chrome,
 [data-transparency="reduced"] .sidebar {
   backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
 }
 
 /* ------------------------------------------------------------------ base */
@@ -202,13 +201,11 @@ img {
 .glass {
   background: var(--glass);
   backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
   box-shadow: inset 0 0 0 0.6px var(--glass-border), 0 0 0 0.5px var(--glass-edge), 0 8px 30px rgba(0, 0, 0, 0.18);
 }
 .glass-strong {
   background: var(--glass-strong);
   backdrop-filter: blur(40px) saturate(200%);
-  -webkit-backdrop-filter: blur(40px) saturate(200%);
   box-shadow: inset 0 0 0 0.6px var(--glass-border), 0 0 0 0.5px var(--glass-edge), 0 18px 50px rgba(0, 0, 0, 0.25);
 }
 /* Liquid-glass specular edge */
@@ -252,7 +249,6 @@ img {
 .window.animating,
 .window.animating * {
   backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
 }
 .window.win-hidden {
   opacity: 0 !important;
@@ -270,12 +266,10 @@ img {
 .chrome {
   background: var(--chrome);
   backdrop-filter: blur(30px) saturate(180%);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
 }
 .sidebar {
   background: var(--sidebar);
   backdrop-filter: blur(30px) saturate(180%);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
 }
 [data-tinting="false"] .chrome {
   background: var(--chrome-solid);
@@ -376,7 +370,6 @@ img {
 .menu-panel {
   background: var(--menu-bg);
   backdrop-filter: blur(30px) saturate(190%);
-  -webkit-backdrop-filter: blur(30px) saturate(190%);
   border-radius: var(--radius-menu);
   box-shadow: var(--shadow-menu), inset 0 0 0 0.5px var(--glass-border);
   padding: 5px;
@@ -406,12 +399,14 @@ img {
   font-size: 12.5px;
   letter-spacing: 0.06em;
 }
-.menu-item.enabled:hover,
+.menu-item.enabled:not([data-hot]):hover,
+.menu-item.enabled[data-hot="true"],
 .menu-item.enabled.open {
   background: var(--accent);
   color: #fff;
 }
-.menu-item.enabled:hover .shortcut,
+.menu-item.enabled:not([data-hot]):hover .shortcut,
+.menu-item.enabled[data-hot="true"] .shortcut,
 .menu-item.enabled.open .shortcut {
   color: rgba(255, 255, 255, 0.85);
 }
@@ -482,7 +477,6 @@ img {
   background: var(--glass-strong);
   box-shadow: inset 0 0 0 0.5px var(--glass-border), 0 0 0 0.5px var(--separator), 0 2px 6px rgba(0, 0, 0, 0.06);
   backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
 .tb-btn {
   height: 28px;

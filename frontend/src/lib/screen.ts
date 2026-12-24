@@ -21,6 +21,22 @@ export function rectToDesk(r: DOMRect) {
   return { x: r.left / s, y: r.top / s, w: r.width / s, h: r.height / s };
 }
 
+/**
+ * The icon a window is being opened from. Set by a double-click just before the window is created,
+ * so the new window can grow out of that icon.
+ */
+let openOrigin: { x: number; y: number; t: number } | null = null;
+export function setOpenOrigin(el: Element | null | undefined) {
+  if (!el) return;
+  const r = rectToDesk(el.getBoundingClientRect());
+  openOrigin = { x: r.x + r.w / 2, y: r.y + r.h / 2, t: performance.now() };
+}
+export function takeOpenOrigin() {
+  const o = openOrigin;
+  openOrigin = null;
+  return o && performance.now() - o.t < 400 ? o : null;
+}
+
 /** Dock item elements, used as minimize/launch animation targets. */
 export const dockEls = new Map<string, HTMLElement>();
 

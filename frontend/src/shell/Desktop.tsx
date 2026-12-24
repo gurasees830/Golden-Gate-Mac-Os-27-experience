@@ -3,16 +3,21 @@ import { useFs, DESKTOP, importHostFiles } from '../stores/fs';
 import { useSettings } from '../stores/settings';
 import { useSystem } from '../stores/system';
 import { focusedWindow, useWindows } from '../stores/windows';
+import { endSwipe, swipeSpaces } from './stage';
 import { FileIcon } from '../icons/FileIcon';
 import { pt, deskSize } from '../lib/screen';
 import { beginFsDrag } from '../lib/dnd';
 import { fileContextItems, getInfo, newTextDocument, pasteInto, TAG_COLORS } from './fileMenu';
 import { moveToTrash, openApp, openFile, openSettings, showDesktopToggle } from './actions';
+import { DesktopWidgets } from './widgets/DesktopWidgets';
+import { useWidgets, widgetBox } from '../stores/widgets';
 import type { FsNode, MenuItem } from '../types';
 
 const CELL_W = 96;
 
 export function useDesktopLayout(items: FsNode[], iconSize: number, sortBy: string) {
+  const widgets = useWidgets((s) => s.items);
+  const showWidgets = useSettings((s) => s.desktop.showWidgets);
   const cellH = iconSize + 44;
   const ds = deskSize();
   const topPad = 40;
@@ -46,7 +51,9 @@ export function useDesktopLayout(items: FsNode[], iconSize: number, sortBy: stri
     let p = slotOf(slot++);
     // skip slots overlapping manually placed icons
     let guard = 0;
-    while (Object.values(pos).some((q) => Math.abs(q.x - p.x) < CELL_W * 0.7 && Math.abs(q.y - p.y) < cellH * 0.7) && guard++ < 400) p = slotOf(slot++);
+    const covered = (at: { x: number; y: number }) =>
+      showWidgets && widgets.some((w) => at.x + CELL_W > w.x && at.x < w.x + widgetBox(w.size).w && at.y + cellH > w.y && at.y < w.y + widgetBox(w.size).h);
+    while ((covered(p) || Object.values(pos).some((q) => Math.abs(q.x - p.x) < CELL_W * 0.7 && Math.abs(q.y - p.y) < cellH * 0.7)) && guard++ < 400) p = slotOf(slot++);
     pos[n.id] = p;
   }
   return { pos, cellH };
@@ -95,14 +102,33 @@ export function Desktop() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // A sideways two-finger swipe on the desktop moves between Spaces, following the fingers.
+  const swipe = useRef({ timer: 0, v: 0, t: 0 });
+  const onWheel = (e: React.WheelEvent) => {
+    if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    const s = swipe.current;
+    const now = performance.now();
+    const dt = Math.max(8, now - s.t);
+    s.v = s.t && dt < 120 ? s.v * 0.6 + ((e.deltaX / dt) * 1000) * 0.4 : 0;
+    s.t = now;
+    swipeSpaces(e.deltaX);
+    clearTimeout(s.timer);
+    s.timer = window.setTimeout(() => {
+      endSwipe(Math.max(-4000, Math.min(4000, s.v)));
+      s.t = 0;
+      s.v = 0;
+    }, 70);
+  };
+
   const onBgPointerDown = (e: React.PointerEvent) => {
-    useWindows.getState().activate('finder'); // clicking the desktop makes Finder frontmost
+    if (!useSettings.getState().desktop.stageManager) useWindows.getState().activate('finder'); // clicking the desktop makes Finder frontmost
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('[data-desk-icon]')) return;
+    if ((e.target as HTMLElement).closest('[data-desk-icon],[data-widget]')) return;
     useSystem.getState().closeOverlays();
     const p0 = pt(e);
     if (!e.shiftKey && !e.metaKey && !e.ctrlKey) setSel([]);
     let moved = false;
+    const revealed = useSystem.getState().showDesktop;
     const onMove = (ev: PointerEvent) => {
       const p = pt(ev);
       if (!moved && Math.hypot(p.x - p0.x, p.y - p0.y) < 4) return;
@@ -123,7 +149,7 @@ export function Desktop() {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       setBand(null);
-      if (!moved && clickReveal) showDesktopToggle();
+      if (!moved && (clickReveal || revealed)) showDesktopToggle();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -133,6 +159,7 @@ export function Desktop() {
     if (e.button !== 0) return;
     e.stopPropagation();
     useSystem.getState().closeOverlays();
+    useWindows.getState().activate('finder'); // desktop items belong to Finder
     let sel = selected;
     if (e.metaKey || e.ctrlKey) sel = selected.includes(n.id) ? selected.filter((x) => x !== n.id) : [...selected, n.id];
     else if (!selected.includes(n.id)) sel = [n.id];
@@ -164,11 +191,10 @@ export function Desktop() {
     const dbl = useSettings.getState().pointer.doubleClickMs;
     if (lastClick.current && lastClick.current.id === n.id && now - lastClick.current.t < dbl) {
       lastClick.current = null;
-      openFile(n.id);
+      openFile(n.id, undefined, (e.currentTarget as HTMLElement).querySelector('.desk-ico-wrap'));
       return;
     }
     lastClick.current = { id: n.id, t: now };
-    void e;
   };
 
   const bgContext = (e: React.MouseEvent) => {
@@ -200,7 +226,7 @@ export function Desktop() {
       { label: 'Import Files from Computer…', action: () => pickHostFiles() },
       { separator: true },
       { label: 'Change Wallpaper…', action: () => openSettings('wallpaper') },
-      { label: 'Edit Widgets…', action: () => useSystem.getState().set({ notificationCenter: true }) },
+      { label: 'Edit Widgets…', action: () => useSystem.getState().set({ widgetGallery: true }) },
       { separator: true },
       {
         label: 'Sort By',
@@ -241,6 +267,7 @@ export function Desktop() {
       data-drop-desktop
       data-drop-folder-desktop={DESKTOP}
       onPointerDown={onBgPointerDown}
+      onWheel={onWheel}
       onContextMenu={bgContext}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
@@ -259,6 +286,7 @@ export function Desktop() {
         });
       }}
     >
+      <DesktopWidgets />
       {dropHover && <div className="absolute inset-[6px] rounded-[18px] pointer-events-none" style={{ boxShadow: 'inset 0 0 0 3px var(--accent)' }} />}
       {showItems &&
         items.map((n) => {
@@ -271,6 +299,7 @@ export function Desktop() {
             <div
               key={n.id}
               data-desk-icon
+              data-node={n.id}
               {...(n.kind === 'folder' ? { 'data-drop-folder': n.id } : {})}
               className="absolute flex flex-col items-center gap-[3px] text-center"
               style={{ left: q.x, top: q.y, width: CELL_W }}

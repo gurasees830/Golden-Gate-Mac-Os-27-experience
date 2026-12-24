@@ -2,29 +2,39 @@
 
 Golden Gate is a browser-based macOS-inspired desktop simulator. This page records what is implemented, what is simulated, and what could not be done or verified.
 
-## Verified in this build
+## Verified in this build (2.0)
 
 | Area | How it was checked |
 |---|---|
-| Frontend type safety | `tsc -b` with `strict: true` — 0 errors |
-| Unit tests | `npm test` — 30 passing (calculator, shell interpreter, Calendar date parser, virtual file system with fake IndexedDB, window/app lifecycle, UI controls with Testing Library) |
-| End-to-end | `npm run test:e2e` — 8 passing in Chromium against the production build: boot without errors, wallpaper + dark mode survive a reload, Finder creates a folder, Terminal writes and reads a file, Spotlight maths + launch, App Store install puts the app in the Dock, Alt-Tab app switcher, YouTube link opens the embedded player |
-| Visual review | Desktop, Finder, Settings, About This Mac, Spotlight, Launchpad, Control Center, Notification Center, Notes, Calendar, Terminal, App Store, Safari, Maps, Music, Photos, Mail, Messages, Weather, dark mode, tiling preview, genie minimise, zoom glide, app switcher |
+| Type safety | `tsc -b` with `strict: true`, 0 errors |
+| Unit tests | `npm test`, 53 passing: Siri's understanding of requests, spring physics, Mission Control layout, widget placement, data detection, calculator, shell, date parser, virtual file system, window lifecycle, UI controls |
+| Browser tests | `npm run test:e2e`, 21 passing in Chrome against the production build. They cover glass blur (measured on real pixels), Mission Control and Spaces, the genie, Siri timers, offline start, widgets, Visual Intelligence, keyboard menus, icon styles, Stage Manager, full screen, locking, Python with input and files, stopping a program, and the original eight |
+| Production CSS | `scripts/check-build.mjs` fails the build if a glass surface loses its blur |
+| Published site | `scripts/verify-live.mjs` compares the live site with the build, file by file, after every deployment |
 
-Bugs the tests caught and that were fixed: "day after tomorrow" parsed as tomorrow; `-3^2` evaluated to 9; `mod` keyword unsupported; typing a space while renaming in Finder opened Quick Look.
+Problems the tests and checks caught, now fixed: the 1.0 build shipped without any background blur, because the CSS minifier kept only a prefixed property that Chrome ignores; menus lost their blur whenever the Siri icon was in the menu bar; the offline copy didn't load on hosts that send a `Vary` header; locking the screen restarted every open app; a Dock at the side ran off short screens.
 
 ## Not verified here
 
 - **Backend**: the Spring Boot service and its JUnit tests are written but were not compiled or run, because the build environment could not reach Maven Central. Run `mvn test` in `backend/` before relying on it.
-- **Docker images** were not built for the same reason (the compose file is validated with `docker compose config`).
-- **Live web content**: the test browser had no internet access, so YouTube playback, Google search embedding and real web pages in Safari were checked for layout and URLs only. Weather fell back to its labelled demo mode.
+- **Docker images** were not built for the same reason.
+- **Live web content**: the test browser had no internet access. YouTube playback, Google Maps, real web pages in Safari, live weather, and Siri's Wikipedia and dictionary answers were not exercised in this round.
+- **On-device AI**: open questions, summaries and translations use the AI built into Chrome. The test browser has the interface but no model, so only the fallbacks were tested.
+- **Python packages**: Python itself, modules, files, input and numpy were tested. Charts with matplotlib, and pandas, could not be downloaded in the test environment.
+- **Speed on real hardware**: tests ran on a computer without a graphics card, so frame rates were not measured.
 
 ## Simulated (by design)
 
-- Wi‑Fi shows your browser's real connection (online state, link type, bandwidth, latency). Browsers can't read the network name or list nearby networks, so you can type the name yourself in Settings ▸ Wi‑Fi. Bluetooth devices, AirDrop, firewall, Time Machine schedules, software updates and App Store downloads are simulations; installs write real records and launchable apps, but nothing is downloaded from the internet.
-- Battery uses the Battery Status API where available (Chromium); elsewhere it shows "not reported".
-- The Terminal is a zsh-flavoured interpreter over the virtual disk. It cannot run programs, reach the network or touch your computer, and says so.
+- Wi‑Fi shows your browser's real connection (online state, link type, bandwidth, latency). Browsers can't read the network name or list nearby networks, so you can type the name yourself in Settings ▸ Wi‑Fi. Bluetooth devices, AirDrop, firewall and Time Machine schedules are simulations. App Store installs write real records and launchable apps, but nothing is downloaded from the internet.
+- Battery uses the Battery Status API where available (Chromium); elsewhere it says so.
+- The Terminal is a zsh-flavoured interpreter over the virtual disk. Python and JavaScript really run, inside your browser. It cannot run programs installed on your computer or touch its files, and says so.
 - Messages talks to a local assistant bot; Mail delivers only between local mailboxes.
+
+## Real, where it used to be simulated
+
+- **Software Update** compares this copy with the version published on the site (commit and build time) and installs the new one.
+- **Keep Awake** in Control Center holds the browser's screen wake lock.
+- **The Weather widget** shows Open-Meteo's forecast for a city you choose, and says so when there is no connection. The Weather app falls back to demo data that is labelled as such.
 
 ## Known limitations
 
@@ -36,7 +46,12 @@ Bugs the tests caught and that were fixed: "day after tomorrow" parsed as tomorr
 - **Hosted preview (claude.ai artifact)**: the host's content-security policy blocks other sites in frames, network requests, downloads, camera, microphone and location. In that preview Safari shows web pages as "open in new tab", Weather uses demo data, and exports fall back to Copy. Run locally or with Docker for the full experience.
 - **Hardware details**: browsers do not expose CPU model, exact RAM, serial number or disk size. About This Mac labels these as unavailable rather than guessing.
 - **Storage** is per browser profile (IndexedDB). Clearing site data erases the virtual disk; use Settings ▸ Time Machine ▸ Export to back it up.
-- **Not implemented**: Mission Control/Spaces, Stage Manager, Siri, iCloud, Continuity, real printing, real video calling between users, Apple Pay, multiple displays.
+- **Refraction** (light bending at the edge of glass) needs Chrome or Edge. Other browsers show the same glass with blur only.
+- **Live window pictures** (the genie, minimised thumbnails, Space previews) need Chrome or Edge 157 or later. Older versions use a tilt animation and app icons.
+- **Python's `input()`** needs Chrome or Edge 137 or later.
+- **Visual Intelligence** reads text from Golden Gate's own windows. It can't read pages from other websites or text inside pictures.
+- **Siri** understands the requests listed in the Siri app. It isn't Apple's Siri and has no access to Apple services.
+- **Not implemented**: iCloud, Continuity, real printing, real video calling between users, Apple Pay, multiple displays, Writing Tools.
 
 ## Features that need credentials or services
 
@@ -46,6 +61,8 @@ Bugs the tests caught and that were fixed: "day after tomorrow" parsed as tomorr
 | YouTube search in Safari | `VITE_YOUTUBE_API_KEY` (YouTube Data API v3) |
 | Google Maps, Places and directions | `VITE_GOOGLE_MAPS_API_KEY` |
 | Live weather | Network access to `api.open-meteo.com` (no key needed) |
+| Python | Network access to `cdn.jsdelivr.net` the first time |
+| Automatic deployment | The `FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GB29` repository secret, from `firebase init hosting:github` |
 | FaceTime / Photo Booth / Voice Memos | Camera or microphone permission in your browser |
 
 ## Licensing of assets

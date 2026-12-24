@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
-import { ChevronDown, ChevronRight, Download, FilePlus, Files, FolderOpen, FolderPlus, Globe, Play, Plus, Search, Settings2, Upload, X, AlertTriangle, CircleX, TerminalSquare, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, FilePlus, Files, FolderOpen, FolderPlus, Globe, Play, Plus, Search, Settings2, Upload, X, AlertTriangle, CircleX, TerminalSquare, RefreshCw, Square } from 'lucide-react';
 import type { AppProps, FsNode } from '../../types';
 import { TitleBar, useCloseGuard, useMenus, useWindow, useWindowTitle } from '../../shell/windowContext';
-import { useFs, readText, HOME } from '../../stores/fs';
+import { useFs, readText, HOME, pathString } from '../../stores/fs';
 import { useSettings, resolvedTheme } from '../../stores/settings';
 import { useSystem, confirmDialog, promptDialog, showDialog } from '../../stores/system';
 import { isTextMime, mimeFromName } from '../../lib/format';
@@ -13,12 +13,15 @@ import { importFromComputer } from '../../lib/hostAccess';
 import { openApp, openFile as openInSystem } from '../../shell/actions';
 import { monaco, languageFor, emitJs } from './monaco';
 import { TEMPLATES, type Template } from './templates';
+import type { PythonSession } from '../../lib/python';
 
 type Panel = 'output' | 'problems';
 type Side = 'explorer' | 'search';
 interface LogLine {
-  kind: 'log' | 'error' | 'info' | 'warn';
+  kind: 'log' | 'error' | 'info' | 'warn' | 'image';
   text: string;
+  /** More text may still arrive on this line. */
+  open?: boolean;
 }
 const ROOT_KEY = 'gg.code.root';
 const RECENT_KEY = 'gg.code.recent';
@@ -68,6 +71,10 @@ export default function CodeStudio({ win }: AppProps) {
   const savedVersion = useRef(new Map<string, number>());
   const viewStates = useRef(new Map<string, monaco.editor.ICodeEditorViewState | null>());
   const runFrame = useRef<HTMLIFrameElement | null>(null);
+  const python = useRef<PythonSession | null>(null);
+  const [running, setRunning] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [asking, setAsking] = useState<{ answer: (v: string | null) => void } | null>(null);
 
   const root = rootId ? nodes[rootId] : null;
   const activeNode = active ? nodes[active] : null;
@@ -116,6 +123,7 @@ export default function CodeStudio({ win }: AppProps) {
       models.current.forEach((m) => m.dispose());
       models.current.clear();
       runFrame.current?.remove();
+      python.current?.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -358,6 +366,45 @@ export default function CodeStudio({ win }: AppProps) {
 
   // ---------------------------------------------------------------- run
   const print = (kind: LogLine['kind'], text: string) => setLog((l) => [...l.slice(-400), { kind, text }]);
+  /** Text from a running program, which comes in pieces rather than whole lines. */
+  const stream = (kind: LogLine['kind'], text: string) =>
+    setLog((l) => {
+      const parts = text.split('\n');
+      const out = l.slice(-1000);
+      const last = out[out.length - 1];
+      if (last?.open && last.kind === kind) out[out.length - 1] = { kind, text: last.text + parts.shift(), open: parts.length === 0 };
+      parts.forEach((t, i) => (i < parts.length - 1 || t) && out.push({ kind, text: t, open: i === parts.length - 1 }));
+      return out;
+    });
+
+  const runPython = async (file: FsNode) => {
+    if (running) return;
+    setLog([]);
+    setPanelOpen(true);
+    setPanel('output');
+    await saveAll(); // the program sees what is on disk
+    print('info', `▶ python ${relPath(file.id)}`);
+    setRunning(true);
+    const t0 = performance.now();
+    try {
+      const { PythonSession: Session } = await import('../../lib/python');
+      python.current ??= new Session({
+        out: (t) => stream('log', t),
+        err: (t) => stream('error', t),
+        status: setNote,
+        image: (png) => print('image', URL.createObjectURL(png)),
+        input: () => new Promise((answer) => setAsking({ answer })),
+      });
+      const code = await python.current.run({ code: await textOf(file), filename: pathString(useFs.getState().nodes, file.id), argv: [file.name], folderId: rootId ?? file.parentId! });
+      print(code ? 'error' : 'info', code ? `✕ Finished with code ${code}` : `✓ Done in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    } catch (e) {
+      print('error', (e as Error).message === 'KeyboardInterrupt' ? '■ Stopped' : (e as Error).message);
+    } finally {
+      setRunning(false);
+      setNote(null);
+      setAsking(null);
+    }
+  };
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       const d = e.data as { ggCode?: boolean; kind: LogLine['kind']; text: string };
@@ -393,6 +440,10 @@ export default function CodeStudio({ win }: AppProps) {
     const cur = active ? nodes[active] : null;
     const html = cur?.name.endsWith('.html') ? cur : rootId ? fileAt('index.html', rootId) : undefined;
     const script = cur && /\.(m?js|ts)$/.test(cur.name) ? cur : undefined;
+    if (cur?.name.endsWith('.py')) {
+      if (!quiet) await runPython(cur);
+      return;
+    }
     if (!quiet) setLog([]);
     if (html && (!script || cur === html)) {
       // inline the page's local stylesheets and scripts so it runs in a sandboxed preview
@@ -417,7 +468,7 @@ export default function CodeStudio({ win }: AppProps) {
       return;
     }
     if (!script) {
-      print('error', 'Open a .js, .ts or .html file (or add an index.html) to run it.');
+      print('error', 'Open a .py, .js, .ts or .html file (or add an index.html) to run it.');
       setPanelOpen(true);
       setPanel('output');
       return;
@@ -578,7 +629,11 @@ export default function CodeStudio({ win }: AppProps) {
     <div className="flex flex-col h-full relative" style={{ background: c.bg, color: c.text }} data-own-keys>
       <TitleBar showTitle className="!gap-2" height={36} style={{ background: c.bar, borderBottom: `1px solid ${c.border}` }} title={<span style={{ color: c.text, fontWeight: 500, fontSize: 12.5 }}>{activeNode ? `${activeNode.name} — ` : ''}{root?.name ?? 'Code Studio'}</span>}>
         <div className="ml-auto flex items-center gap-1" data-no-drag>
-          <button className="tb-btn" style={{ color: c.text }} aria-label="Run" title="Run (⌘R / F5)" onClick={() => void runProject()}><Play size={14} fill="currentColor" /></button>
+          {running ? (
+            <button className="tb-btn" style={{ color: '#f14c4c' }} aria-label="Stop" title="Stop" onClick={() => python.current?.stop()}><Square size={12} fill="currentColor" /></button>
+          ) : (
+            <button className="tb-btn" style={{ color: c.text }} aria-label="Run" title="Run (⌘R / F5)" onClick={() => void runProject()}><Play size={14} fill="currentColor" /></button>
+          )}
           <button className="tb-btn" style={{ color: c.text }} aria-label="Toggle panel" title="Panel (⌘J)" onClick={() => setPanelOpen(!panelOpen)}><TerminalSquare size={15} /></button>
         </div>
       </TitleBar>
@@ -707,7 +762,22 @@ export default function CodeStudio({ win }: AppProps) {
               </div>
               <div className="flex-1 overflow-auto px-4 pb-2 text-[12.5px] selectable" style={{ fontFamily: "'SF Mono', Menlo, Consolas, monospace" }}>
                 {panel === 'output' ? (
-                  log.length ? log.map((l, i) => <div key={i} className="whitespace-pre-wrap" style={{ color: l.kind === 'error' ? '#f14c4c' : l.kind === 'warn' ? '#cca700' : l.kind === 'info' ? (dark ? '#3794ff' : '#0066b8') : c.text }}>{l.text}</div>) : <div style={{ color: c.dim }}>Run a file (⌘R or F5) to see its output here. JavaScript and TypeScript run in a sandbox; HTML opens in the preview.</div>
+                  log.length || note ? (
+                    <>
+                      {log.map((l, i) => l.kind === 'image' ? (
+                        <a key={i} href={l.text} download={`plot-${i}.png`} title="Click to save"><img src={l.text} alt="Plot" className="block my-2 max-w-full max-h-[420px] rounded-[4px] bg-white" /></a>
+                      ) : (
+                        <div key={i} className="whitespace-pre-wrap" style={{ color: l.kind === 'error' ? '#f14c4c' : l.kind === 'warn' ? '#cca700' : l.kind === 'info' ? (dark ? '#3794ff' : '#0066b8') : c.text }}>{l.text || '\u00a0'}</div>
+                      ))}
+                      {note && <div className="flex items-center gap-2" style={{ color: c.dim }}><span className="spinner" style={{ width: 11, height: 11 }} />{note}</div>}
+                      {asking && (
+                        <form className="flex items-center gap-2 mt-1" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get('line') as string; stream('log', `${v}\n`); asking.answer(v); setAsking(null); }}>
+                          <span style={{ color: '#3794ff' }}>›</span>
+                          <input name="line" autoFocus autoComplete="off" aria-label="Program input" placeholder="Type an answer and press Return" className="flex-1 h-[24px] px-2 border-0 outline-none" style={{ background: dark ? '#313131' : '#f0f0f0', color: c.text, fontFamily: 'inherit' }} />
+                        </form>
+                      )}
+                    </>
+                  ) : <div style={{ color: c.dim }}>Run a file (⌘R or F5) to see its output here. Python runs with your project’s files, JavaScript and TypeScript run in a sandbox, and HTML opens in the preview.</div>
                 ) : problems.length ? (
                   problems.map((p, i) => (
                     <div key={i} className="flex gap-2 items-start cursor-default py-[1px]" onClick={() => void openFile(p.id, p.line)}>

@@ -1,11 +1,37 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useFocusedWindowId, useWindows } from '../stores/windows';
 import { Window, tilePreviewBus } from './Window';
 
+type Preview = Parameters<typeof tilePreviewBus.set>[0];
+
+/** The glass outline showing where a dragged window will land. It grows out of the window itself. */
+function TilePreview({ rect }: { rect: Preview }) {
+  const [shown, setShown] = useState<Preview>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (rect) {
+      setShown(rect);
+      return;
+    }
+    const t = setTimeout(() => setShown(null), 180);
+    return () => clearTimeout(t);
+  }, [rect]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !rect?.from || el.dataset.on) return;
+    const f = rect.from;
+    el.animate([{ left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px`, height: `${f.h}px`, opacity: 0 }, {}], { duration: 260, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring-snappy') || 'ease-out' });
+    el.dataset.on = '1';
+  }, [rect, shown]);
+  const r = rect ?? shown;
+  if (!r) return null;
+  return <div ref={ref} className="tile-preview" style={{ left: r.x, top: r.y, width: r.w, height: r.h, opacity: rect ? 1 : 0 }} />;
+}
+
 export function WindowManager() {
   const windows = useWindows((s) => s.windows);
-  const [preview, setPreview] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [preview, setPreview] = useState<Preview>(null);
   useEffect(() => {
     tilePreviewBus.set = setPreview;
     return () => {
@@ -14,18 +40,13 @@ export function WindowManager() {
   }, []);
   const focusedId = useFocusedWindowId();
   return (
-    <>
-      {preview && (
-        <div
-          className="absolute rounded-[18px] pointer-events-none anim-fade"
-          style={{ left: preview.x, top: preview.y, width: preview.w, height: preview.h, zIndex: 4000, background: 'rgba(255,255,255,0.18)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.55), 0 10px 40px rgba(0,0,0,.2)', backdropFilter: 'blur(12px)', transition: 'all .18s cubic-bezier(.2,.9,.25,1)' }}
-        />
-      )}
+    <div className="windows-layer">
+      <TilePreview rect={preview} />
       <AnimatePresence>
         {windows.map((w) => (
           <Window key={w.id} win={w} focused={w.id === focusedId} />
         ))}
       </AnimatePresence>
-    </>
+    </div>
   );
 }

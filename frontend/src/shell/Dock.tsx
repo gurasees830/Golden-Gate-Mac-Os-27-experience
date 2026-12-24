@@ -1,6 +1,6 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { useLiquid } from '../lib/liquid';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { motion, useMotionValue, useSpring, useTransform, type MotionValue } from 'framer-motion';
 import { useApps, isInstalled, hasUpdate } from '../stores/apps';
 import { useWindows } from '../stores/windows';
 import { useSettings } from '../stores/settings';
@@ -9,10 +9,16 @@ import { useNotifications } from '../stores/notifications';
 import { useFs, trashItems, DOWNLOADS, TRASH } from '../stores/fs';
 import { getApp, appName, allApps } from '../lib/appRegistry';
 import { AppIcon } from '../icons/AppIcon';
-import { dockEls, pt, uiScale } from '../lib/screen';
+import { deskSize, dockEls, pt, uiScale } from '../lib/screen';
+import { Spring, animate, springs } from '../lib/spring';
+import { getThumb, onThumbs } from '../lib/capture';
+import { playUi } from '../lib/sound';
 import { emptyTrash, openApp, openFile, openSettings } from './actions';
 import type { MenuItem, WindowState } from '../types';
 import { dndState, dropAt } from '../lib/dnd';
+import { rememberTile, useDockTiles } from './dockTiles';
+import { DockStack } from './DockStack';
+import { poof } from './poof';
 
 type DockEntry = { kind: 'app'; id: string; pinned: boolean } | { kind: 'sep'; id: string } | { kind: 'min'; id: string; win: WindowState } | { kind: 'downloads'; id: string } | { kind: 'trash'; id: string };
 
@@ -52,169 +58,6 @@ function stable(e: DockEntry): DockEntry {
   if (same) return prev;
   entryCache.set(e.id, e);
   return e;
-}
-
-const DockItem = memo(function DockItem({
-  entry,
-  mouse,
-  base,
-  max,
-  vertical,
-  onDragStart,
-  dragging,
-}: {
-  entry: DockEntry;
-  mouse: MotionValue<number>;
-  base: number;
-  max: number;
-  vertical: boolean;
-  onDragStart: (e: React.PointerEvent, id: string) => void;
-  dragging: boolean;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const runningApps = useWindows((st) => st.running);
-  // Measure the icon's resting centre once per hover instead of on every pointer move:
-  // reading layout each frame forced a full page layout for every icon, which stuttered app launches.
-  const center = useRef<number | null>(null);
-  const distance = useTransform(mouse, (v) => {
-    const el = ref.current;
-    if (!el || !Number.isFinite(v)) {
-      center.current = null;
-      return Infinity;
-    }
-    if (center.current == null) {
-      const r = el.getBoundingClientRect();
-      const s = uiScale();
-      center.current = vertical ? (r.top + r.height / 2) / s : (r.left + r.width / 2) / s;
-    }
-    return v - center.current;
-  });
-  useEffect(() => {
-    center.current = null;
-  });
-  const range = base * 2.8;
-  const target = useTransform(distance, [-range, 0, range], [base, max, base], { clamp: true });
-  const size = useSpring(target, { mass: 0.1, stiffness: 190, damping: 15 });
-  const hasWindow = useWindows((s) => entry.kind === 'app' && s.windows.some((w) => w.appId === entry.id));
-  const bounceAt = useSystem((s) => (entry.kind === 'app' ? s.dockBounce[entry.id] : undefined));
-  const badges = useNotifications((s) => s.badges);
-  const notifBadge = useSettings((s) => (entry.kind === 'app' ? s.notifications.perApp[entry.id]?.badge !== false : true));
-  const showInd = useSettings((s) => s.dock.showIndicators);
-  const trashFull = useFs((s) => entry.kind === 'trash' && trashItems(s.nodes).length > 0);
-  const [hover, setHover] = useState(false);
-  const [bouncing, setBouncing] = useState(false);
-  const reduce = useSettings((s) => s.accessibility.reduceMotion);
-  const dragOver = useSystem((s) => s.dragOverDock);
-  void dragOver;
-
-  useEffect(() => {
-    if (ref.current) dockEls.set(entry.kind === 'min' ? entry.id : entry.id, ref.current);
-    return () => {
-      dockEls.delete(entry.id);
-    };
-  }, [entry.id, entry.kind]);
-
-  useEffect(() => {
-    if (!bounceAt || reduce) return;
-    setBouncing(true);
-    const t = setTimeout(() => setBouncing(false), 1500);
-    return () => clearTimeout(t);
-  }, [bounceAt, reduce]);
-
-  if (entry.kind === 'sep')
-    return <div className="flex-none self-center" style={vertical ? { height: 1, width: base * 0.8, margin: '4px 0', background: 'var(--separator-strong)' } : { width: 1, height: base * 0.8, margin: '0 4px', background: 'var(--separator-strong)' }} />;
-
-  const running = entry.kind === 'app' && (entry.id === 'finder' || hasWindow || runningApps.includes(entry.id));
-  const label =
-    entry.kind === 'app' ? appName(entry.id) : entry.kind === 'trash' ? 'Trash' : entry.kind === 'downloads' ? 'Downloads' : entry.kind === 'min' ? entry.win.title : '';
-  const badgeCount = entry.kind === 'app' ? (entry.id === 'appstore' ? countUpdates() : notifBadge ? badges[entry.id] ?? 0 : 0) : 0;
-
-  const onClick = () => {
-    if (entry.kind === 'app') openApp(entry.id);
-    else if (entry.kind === 'trash') openApp('finder', { folderId: TRASH }, { forceNew: true });
-    else if (entry.kind === 'downloads') openApp('finder', { folderId: DOWNLOADS }, { forceNew: true });
-    else if (entry.kind === 'min') useWindows.getState().restore(entry.win.id);
-  };
-
-  const onContext = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const items = contextFor(entry, running);
-    const r = ref.current!.getBoundingClientRect();
-    const s = uiScale();
-    useSystem.getState().set({
-      contextMenu: vertical
-        ? { x: ds_pos() === 'left' ? r.right / s + 8 : r.left / s - 8, y: (r.top + r.height / 2) / s - 12, items, anchor: ds_pos() === 'left' ? 'top-left' : 'top-right' }
-        : { x: (r.left + r.width / 2) / s, y: r.top / s - 6, items, anchor: 'bottom-center' },
-      activeMenu: null,
-    });
-  };
-
-  const icon =
-    entry.kind === 'app' ? (
-      <AppIcon id={entry.id} size={100} />
-    ) : entry.kind === 'trash' ? (
-      <AppIcon id={trashFull ? 'trash-full' : 'trash'} size={100} />
-    ) : entry.kind === 'downloads' ? (
-      <AppIcon id="downloads" size={100} />
-    ) : entry.kind === 'min' ? (
-      <div className="w-full h-full rounded-[10%] relative overflow-hidden" style={{ background: 'var(--bg)', boxShadow: '0 0 0 .5px rgba(0,0,0,.2), 0 2px 6px rgba(0,0,0,.25)' }}>
-        <div className="h-[18%] chrome" />
-        <div className="absolute inset-x-[10%] top-[30%] text-[7px] leading-tight opacity-60 truncate">{entry.win.title}</div>
-        <div className="absolute right-[4%] bottom-[4%] w-[42%] h-[42%]">
-          <AppIcon id={entry.win.appId} size={100} />
-        </div>
-      </div>
-    ) : null;
-
-  const dropProps =
-    entry.kind === 'trash'
-      ? { 'data-drop-trash': '1' }
-      : entry.kind === 'app'
-        ? { 'data-drop-app': entry.id }
-        : entry.kind === 'downloads'
-          ? { 'data-drop-folder': DOWNLOADS }
-          : {};
-
-  return (
-    <motion.div
-      ref={ref}
-      {...dropProps}
-      className="relative flex-none flex items-center justify-center dock-ico"
-      style={{ width: size, height: size, opacity: dragging ? 0.25 : 1 }}
-      onPointerEnter={() => setHover(true)}
-      onPointerLeave={() => setHover(false)}
-      onPointerDown={(e) => {
-        if (e.button === 0 && entry.kind === 'app') onDragStart(e, entry.id);
-      }}
-      onClick={onClick}
-      onContextMenu={onContext}
-      role="button"
-      aria-label={label}
-    >
-      <div className="w-full h-full" style={{ animation: bouncing ? 'gg-dock-bounce 0.75s ease-in-out 2' : undefined, filter: 'drop-shadow(0 2px 3px rgba(0,0,0,.22))' }}>
-        {icon}
-      </div>
-      {badgeCount > 0 && <div className="badge absolute -top-[2px] -right-[4px]">{badgeCount > 99 ? '99+' : badgeCount}</div>}
-      {showInd && running && (
-        <div
-          className="absolute rounded-full"
-          style={vertical ? { left: -6, top: '50%', width: 4, height: 4, marginTop: -2, background: 'var(--text)' } : { bottom: -6, left: '50%', width: 4, height: 4, marginLeft: -2, background: 'var(--text)', opacity: 0.8 }}
-        />
-      )}
-      {hover && !dragging && (
-        <div
-          className="absolute whitespace-nowrap px-[10px] py-[3px] rounded-[8px] text-[12.5px] pointer-events-none glass-strong anim-fade"
-          style={vertical ? { left: '115%', top: '50%', transform: 'translateY(-50%)' } : { bottom: '118%', left: '50%', transform: 'translateX(-50%)' }}
-        >
-          {label}
-        </div>
-      )}
-    </motion.div>
-  );
-});
-
-function ds_pos() {
-  return useSettings.getState().dock.position;
 }
 
 function countUpdates() {
@@ -281,133 +124,518 @@ function contextFor(entry: DockEntry, running: boolean): MenuItem[] {
   ];
 }
 
+
+/** The live picture of a minimised window, with its app's icon in the corner. */
+function MinTile({ win }: { win: WindowState }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const landed = useDockTiles((s) => s.landed[win.id] !== false);
+  const [, bump] = useState(0);
+  useEffect(() => onThumbs(() => bump((n) => n + 1)), []);
+  const thumb = getThumb(win.id);
+  useLayoutEffect(() => {
+    if (!thumb || !ref.current) return;
+    thumb.className = 'dock-thumb';
+    ref.current.replaceChildren(thumb);
+  }, [thumb]);
+  return (
+    <div className="dock-min" style={{ opacity: landed ? 1 : 0 }}>
+      {thumb ? (
+        <div ref={ref} className="dock-thumb-box" style={{ aspectRatio: `${thumb.width} / ${thumb.height}`, [thumb.width >= thumb.height ? 'width' : 'height']: '86%' }} />
+      ) : (
+        <div className="dock-thumb-box dock-thumb-plain" style={{ width: '86%', aspectRatio: `${win.bounds.w} / ${win.bounds.h}` }}>
+          <i />
+        </div>
+      )}
+      <span className="dock-min-badge">
+        <AppIcon id={win.appId} size={100} />
+      </span>
+    </div>
+  );
+}
+
+interface Slot {
+  key: string;
+  sep: boolean;
+  /** 0…1: how much of its space the item takes, so slots open and close instead of popping. */
+  open: Spring;
+  /** Leftover distance after the order changed, springing to zero. */
+  shift: Spring;
+  size: number;
+  at: number;
+  leaving: boolean;
+}
+
+const GAP = 5;
+const PAD = 7;
+const SEP = 11;
+const REMOVE_DISTANCE = 84;
+
 export function Dock({ hidden: forceHidden }: { hidden?: boolean }) {
   const entries = useDockEntries();
   const ds = useSettings((s) => s.dock);
-  const mouse = useMotionValue(Infinity);
-  const [revealed, setRevealed] = useState(false);
-  const [drag, setDrag] = useState<{ id: string; x: number; y: number; remove: boolean; index: number } | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const vertical = ds.position !== 'bottom';
-  const base = ds.size;
-  const max = ds.magnification ? Math.max(base, ds.magnifySize) : base;
+  const still = useSettings((s) => s.accessibility.reduceMotion);
+  const running = useWindows((s) => s.running);
+  const windowApps = useWindows(useShallow((s) => [...new Set(s.windows.map((w) => w.appId))]));
+  const badges = useNotifications((s) => s.badges);
+  const perApp = useSettings((s) => s.notifications.perApp);
+  const trashFull = useFs((s) => trashItems(s.nodes).length > 0);
+  const bounceAt = useSystem((s) => s.dockBounce);
   const contextOpen = useSystem((s) => !!s.contextMenu);
   const fileDrag = useSystem((s) => s.dragOverDock);
+  const mission = useSystem((s) => s.mission);
+  useApps((s) => s.versions);
+
+  const vertical = ds.position !== 'bottom';
+  const [, resized] = useState(0);
+  useEffect(() => {
+    const on = () => resized((n) => n + 1);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  // the Dock never runs off the screen: its icons shrink to fit, below the menu bar when it stands at the side
+  const desk = deskSize();
+  const room = (vertical ? desk.h - 76 : desk.w - 24) - PAD * 2;
+  const seps = entries.filter((e) => e.kind === 'sep').length;
+  const fits = (room - seps * SEP - GAP * (entries.length - 1)) / Math.max(1, entries.length - seps);
+  const base = Math.max(18, Math.min(ds.size, Math.floor(fits)));
+  const max = ds.magnification ? Math.max(base, ds.magnifySize) : base;
+  const [revealed, setRevealed] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
+  const [stack, setStack] = useState(false);
+  const [drag, setDrag] = useState<{ id: string; order: string[]; out: boolean } | null>(null);
+  const [leaving, setLeaving] = useState<DockEntry[]>([]);
+
+  // Items on their way out stay on screen until their slot has closed.
+  const previous = useRef<DockEntry[]>(entries);
+  const list = useMemo(() => {
+    let live = entries;
+    if (drag) {
+      const byId = new Map(entries.map((e) => [e.id, e]));
+      const pinned = drag.order.map((id) => byId.get(id)).filter(Boolean) as DockEntry[];
+      live = [...pinned, ...entries.filter((e) => !(e.kind === 'app' && drag.order.includes(e.id)))];
+    }
+    const out = [...live];
+    for (const l of leaving) {
+      if (live.some((e) => e.id === l.id)) continue;
+      const was = previous.current.findIndex((e) => e.id === l.id);
+      out.splice(Math.min(out.length, Math.max(0, was)), 0, l);
+    }
+    return out;
+  }, [entries, leaving, drag]);
+
+  const slots = useRef(new Map<string, Slot>());
+  const els = useRef(new Map<string, HTMLElement>());
+  const order = useRef<string[]>([]);
+  const root = useRef<HTMLDivElement>(null);
+  const glass = useRef<HTMLDivElement>(null);
+  useLiquid(glass, { edge: 14, bend: 20 });
+  const tip = useRef<HTMLDivElement>(null);
+  const mag = useRef(new Spring(0, springs.snappy, 0.003));
+  const mouse = useRef(-1e6);
+  const mounted = useRef(false);
+  const cfg = useRef({ base, max, vertical, position: ds.position, hover });
+  cfg.current = { base, max, vertical, position: ds.position, hover };
+
+  /** One pass of the Dock's geometry: sizes from the pointer, then positions, then transforms. */
+  const layout = useCallback(() => {
+    const { base: B, max: M, vertical: v, position, hover: hot } = cfg.current;
+    const d = deskSize();
+    const length = v ? d.h : d.w;
+    const m = mag.current.value;
+    const mx = mouse.current;
+    const items = order.current.map((k) => slots.current.get(k)!).filter(Boolean);
+    // resting positions
+    let total = 0;
+    const rest = items.map((s) => {
+      const w = (s.sep ? SEP : B) * s.open.value;
+      const start = total;
+      total += w + GAP * s.open.value;
+      return { start, w };
+    });
+    total -= GAP;
+    const left0 = (length - total) / 2;
+    // magnified sizes: a smooth bump centred on the pointer
+    const reach = B * 2.9;
+    let grown = 0;
+    items.forEach((s, i) => {
+      const c = left0 + rest[i].start + rest[i].w / 2;
+      const dist = Math.abs(mx - c);
+      const f = s.sep || dist >= reach ? 0 : Math.cos((dist / reach) * (Math.PI / 2)) ** 2;
+      s.size = s.sep ? SEP : B + (M - B) * f * m;
+      s.at = grown;
+      grown += (s.size + GAP) * s.open.value;
+    });
+    grown -= GAP;
+    // keep the point under the pointer where it is, so the Dock swells around the cursor
+    let left = (length - grown) / 2;
+    if (m > 0.001 && items.length) {
+      const rel = Math.max(0, Math.min(total, mx - left0));
+      let i = rest.findIndex((r) => rel <= r.start + r.w + GAP);
+      if (i < 0) i = items.length - 1;
+      const span = Math.max(1, rest[i].w + GAP * items[i].open.value);
+      const frac = Math.min(1, Math.max(0, (rel - rest[i].start) / span));
+      const mapped = items[i].at + frac * (items[i].size + GAP) * items[i].open.value;
+      left = left0 + rel - mapped;
+    }
+    items.forEach((s) => {
+      const el = els.current.get(s.key);
+      if (!el) return;
+      const at = left + s.at + s.shift.value;
+      el.style.transform = v ? `translate3d(0,${at.toFixed(2)}px,0)` : `translate3d(${at.toFixed(2)}px,0,0)`;
+      const icon = el.firstElementChild as HTMLElement;
+      const k = (s.sep ? 1 : s.size / M) * (0.4 + 0.6 * s.open.value);
+      icon.style.transform = `scale(${k.toFixed(4)})`;
+      el.style.opacity = s.open.value < 1 ? String(Math.max(0, s.open.value * 1.6 - 0.6)) : '';
+      const dot = el.children[1] as HTMLElement | undefined;
+      if (dot) dot.style.transform = v ? `translateY(${(s.size / 2 - 2).toFixed(1)}px)` : `translateX(${(s.size / 2 - 2).toFixed(1)}px)`;
+      if (tip.current && s.key === hot) {
+        const mid = at + s.size / 2;
+        const off = PAD + 6 + s.size + 12;
+        tip.current.style.transform = v ? `translate(${position === 'left' ? off : -off}px, ${mid}px) translateY(-50%)` : `translate(${mid}px, ${-off}px) translateX(-50%)`;
+      }
+    });
+    if (glass.current) {
+      const g = glass.current.style;
+      const at = `${(left - PAD).toFixed(2)}px`;
+      const len = `${(grown + PAD * 2).toFixed(2)}px`;
+      if (v) Object.assign(g, { top: at, height: len, left: '', width: `${B + PAD * 2}px` });
+      else Object.assign(g, { left: at, width: len, top: '', height: `${B + PAD * 2}px` });
+    }
+  }, []);
+
+  const tick = useCallback(
+    (dt: number) => {
+      let moving = mag.current.step(dt);
+      let closed = false;
+      for (const s of slots.current.values()) {
+        if (s.open.step(dt)) moving = true;
+        else if (s.leaving && s.open.value === 0) closed = true;
+        if (s.shift.step(dt)) moving = true;
+      }
+      layout();
+      if (closed) {
+        for (const [k, s] of slots.current) if (s.leaving && s.open.value === 0) slots.current.delete(k);
+        setLeaving((l) => l.filter((e) => slots.current.has(e.id)));
+      }
+      return moving;
+    },
+    [layout],
+  );
+  const wake = useCallback(() => void animate(tick), [tick]);
+
+  // Match the slots to what React just rendered: open new ones, close removed ones, glide the rest.
+  useLayoutEffect(() => {
+    const live = new Set(entries.map((e) => e.id));
+    const gone = previous.current.filter((e) => !live.has(e.id) && slots.current.has(e.id) && !leaving.some((l) => l.id === e.id));
+    const restAt = (keys: string[]) => {
+      const at = new Map<string, number>();
+      let x = 0;
+      for (const k of keys) {
+        at.set(k, x);
+        const s = slots.current.get(k);
+        x += ((s?.sep ? SEP : base) + GAP) * (s ? s.open.target : 1);
+      }
+      return { at, total: x };
+    };
+    const before = restAt(order.current);
+    for (const e of list) {
+      let s = slots.current.get(e.id);
+      if (!s) {
+        s = { key: e.id, sep: e.kind === 'sep', open: new Spring(mounted.current && !still ? 0 : 1, springs.window, 0.004), shift: new Spring(0, springs.window), size: base, at: 0, leaving: false };
+        slots.current.set(e.id, s);
+      }
+      if (live.has(e.id)) {
+        s.leaving = false;
+        s.open.to(drag?.out && drag.id === e.id ? 0 : 1);
+        if (still) s.open.jump(s.open.target);
+      }
+    }
+    for (const e of gone) {
+      if (e.kind === 'min') rememberTile(e.win.id);
+      const s = slots.current.get(e.id)!;
+      s.leaving = true;
+      s.open.to(0);
+      if (still) s.open.jump(0);
+    }
+    if (gone.length) setLeaving((l) => [...l, ...gone]);
+    order.current = list.map((e) => e.id);
+    const after = restAt(order.current);
+    if (mounted.current && !still)
+      for (const k of order.current) {
+        const a = before.at.get(k);
+        const b = after.at.get(k);
+        const s = slots.current.get(k)!;
+        // only a change of order moves an item by itself; growing and shrinking is handled by the slots
+        if (a != null && b != null && drag && Math.abs(a - b) > 1) s.shift.jump(s.shift.value + (a - before.total / 2) - (b - after.total / 2), 0);
+      }
+    previous.current = entries;
+    mounted.current = true;
+    layout();
+    wake();
+  }, [list, entries, leaving, drag, base, still, layout, wake]);
+  useLayoutEffect(() => {
+    layout();
+    wake();
+  }, [base, max, ds.position, hover, layout, wake]);
+  useEffect(() => {
+    const onResize = () => layout();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [layout]);
+
+  // launch bounce
+  const seen = useRef<Record<string, number>>({});
+  useEffect(() => {
+    for (const [id, t] of Object.entries(bounceAt)) {
+      if (seen.current[id] === t) continue;
+      seen.current[id] = t;
+      if (still || Date.now() - t > 1000) continue;
+      const el = els.current.get(id)?.querySelector<HTMLElement>('.dock-jump');
+      if (!el) continue;
+      const h = 62; // percent of the icon
+      const axis = ds.position === 'left' ? [1, 0] : ds.position === 'right' ? [-1, 0] : [0, -1];
+      const to = (k: number) => `translate(${axis[0] * k}%, ${axis[1] * k}%)`;
+      el.animate(
+        [
+          { transform: to(0), easing: 'cubic-bezier(.2,.65,.45,1)' },
+          { transform: to(h), easing: 'cubic-bezier(.55,0,.8,.35)', offset: 0.25 },
+          { transform: to(0), easing: 'cubic-bezier(.2,.65,.45,1)', offset: 0.5 },
+          { transform: to(h * 0.62), easing: 'cubic-bezier(.55,0,.8,.35)', offset: 0.7 },
+          { transform: to(0), easing: 'cubic-bezier(.2,.65,.45,1)', offset: 0.88 },
+          { transform: to(h * 0.1), easing: 'cubic-bezier(.55,0,.8,.35)', offset: 0.94 },
+          { transform: to(0) },
+        ],
+        { duration: 1250 },
+      );
+    }
+  }, [bounceAt, still, ds.position]);
 
   // auto-hide: reveal when the pointer touches the screen edge
   useEffect(() => {
     if (!ds.autohide) return;
     const onMove = (e: PointerEvent) => {
       const p = pt(e);
-      const w = window.innerWidth / uiScale();
-      const h = window.innerHeight / uiScale();
-      const edge = ds.position === 'bottom' ? p.y >= h - 4 : ds.position === 'left' ? p.x <= 3 : p.x >= w - 4;
-      if (edge) setRevealed(true);
+      const d = deskSize();
+      if (ds.position === 'bottom' ? p.y >= d.h - 4 : ds.position === 'left' ? p.x <= 3 : p.x >= d.w - 4) setRevealed(true);
     };
     window.addEventListener('pointermove', onMove);
     return () => window.removeEventListener('pointermove', onMove);
   }, [ds.autohide, ds.position]);
 
-  const onDragStart = (e: React.PointerEvent, id: string) => {
+  // Drag an icon to reorder it; pull it off the Dock to remove it.
+  const floating = useRef<HTMLDivElement>(null);
+  const startDrag = (e: React.PointerEvent, id: string) => {
     const start = pt(e);
-    let started = false;
-    const onMove = (ev: PointerEvent) => {
+    let on = false;
+    let state: { id: string; order: string[]; out: boolean } | null = null;
+    const move = (ev: PointerEvent) => {
       const p = pt(ev);
-      if (!started && Math.hypot(p.x - start.x, p.y - start.y) < 6) return;
-      started = true;
-      const r = containerRef.current!.getBoundingClientRect();
-      const s = uiScale();
-      const off = vertical ? Math.abs(p.x - (ds.position === 'left' ? r.right / s : r.left / s)) : r.top / s - p.y;
-      const remove = off > 80;
-      // insertion index among pinned apps
-      const pinnedIds = useApps.getState().dock;
-      let index = pinnedIds.length;
-      for (let i = 0; i < pinnedIds.length; i++) {
-        const el = dockEls.get(pinnedIds[i]);
-        if (!el) continue;
-        const er = el.getBoundingClientRect();
-        const c = vertical ? (er.top + er.height / 2) / s : (er.left + er.width / 2) / s;
-        if ((vertical ? p.y : p.x) < c) {
+      if (!on && Math.hypot(p.x - start.x, p.y - start.y) < 6) return;
+      const d = deskSize();
+      const away = vertical ? (ds.position === 'left' ? p.x : d.w - p.x) - base - 20 : d.h - p.y - base - 20;
+      const pinned = useApps.getState().dock.filter((x) => getApp(x) && isInstalled(x));
+      const others = pinned.filter((x) => x !== id);
+      // the Finder always comes first
+      let index = others.length;
+      const at = vertical ? p.y : p.x;
+      const total = others.reduce((n) => n + base + GAP, 0);
+      const tail = order.current.filter((k) => !pinned.includes(k)).reduce((n, k) => n + (slots.current.get(k)?.sep ? SEP : base) + GAP, 0);
+      const left = ((vertical ? d.h : d.w) - (total + base + GAP + tail)) / 2;
+      for (let i = 0; i < others.length; i++)
+        if (at < left + (i + 0.5) * (base + GAP) + base / 2) {
           index = i;
           break;
         }
+      const next = [...others];
+      next.splice(id === 'finder' ? 0 : Math.max(1, index), 0, id);
+      const out = away > REMOVE_DISTANCE && id !== 'finder';
+      if (!on || !state || out !== state.out || next.join() !== state.order.join()) {
+        state = { id, order: next, out };
+        setDrag(state);
       }
-      setDrag({ id, x: p.x, y: p.y, remove, index });
+      on = true;
+      mag.current.to(0);
+      setHover(null);
+      if (floating.current) floating.current.style.transform = `translate(${p.x - base / 2}px, ${p.y - base / 2}px)`;
+      else
+        requestAnimationFrame(() => {
+          if (floating.current) floating.current.style.transform = `translate(${p.x - base / 2}px, ${p.y - base / 2}px)`;
+        });
     };
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      setDrag((d) => {
-        if (d) {
-          const apps = useApps.getState();
-          if (d.remove) {
-            if (d.id !== 'finder') apps.removeFromDock(d.id);
-          } else {
-            const cur = apps.dock.indexOf(d.id);
-            let to = d.index;
-            if (cur !== -1 && cur < to) to -= 1;
-            apps.moveInDock(d.id, to);
-          }
-          // suppress the click that follows a drag
-          const stop = (ev: MouseEvent) => {
-            ev.stopPropagation();
-            ev.preventDefault();
-            window.removeEventListener('click', stop, true);
-          };
-          window.addEventListener('click', stop, true);
-          setTimeout(() => window.removeEventListener('click', stop, true), 50);
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!on || !state) return;
+      const apps = useApps.getState();
+      const p = pt(ev);
+      if (state.out) {
+        if (apps.dock.includes(id)) {
+          apps.removeFromDock(id);
+          poof(p.x, p.y);
+          playUi('poof');
         }
-        return null;
-      });
+      } else useApps.setState({ dock: state.order });
+      setDrag(null);
+      // swallow the click that follows a drag
+      const stop = (c: MouseEvent) => {
+        c.stopPropagation();
+        c.preventDefault();
+      };
+      window.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', stop, true), 60);
     };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
-  const hidden = forceHidden || (ds.autohide && !revealed && !contextOpen && !drag && !fileDrag);
-  const pad = 6;
-  const radius = Math.round(base * 0.42 + 6);
-  const posStyle: React.CSSProperties =
-    ds.position === 'bottom'
-      ? { bottom: 6, left: '50%', transform: `translateX(-50%) translateY(${hidden ? base + 30 : 0}px)` }
-      : ds.position === 'left'
-        ? { left: 6, top: '50%', transform: `translateY(-50%) translateX(${hidden ? -(base + 30) : 0}px)` }
-        : { right: 6, top: '50%', transform: `translateY(-50%) translateX(${hidden ? base + 30 : 0}px)` };
+  /** Dragging the divider resizes the Dock, like on a Mac. */
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const p0 = pt(e);
+    const s0 = base;
+    const move = (ev: PointerEvent) => {
+      const p = pt(ev);
+      const by = vertical ? (ds.position === 'left' ? p.x - p0.x : p0.x - p.x) : p0.y - p.y;
+      useSettings.getState().patch('dock', { size: Math.round(Math.max(32, Math.min(96, s0 + by))) });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const click = (entry: DockEntry) => {
+    if (entry.kind === 'downloads') return setStack((s) => !s);
+    setStack(false);
+    if (entry.kind === 'app') openApp(entry.id);
+    else if (entry.kind === 'trash') openApp('finder', { folderId: TRASH }, { forceNew: true });
+    else if (entry.kind === 'min') {
+      rememberTile(entry.win.id);
+      useWindows.getState().restore(entry.win.id);
+    }
+  };
+  const context = (e: React.MouseEvent, entry: DockEntry, isRunning: boolean) => {
+    e.preventDefault();
+    if (entry.kind === 'sep') return useSystem.getState().openContextMenu({ clientX: pt(e).x, clientY: pt(e).y - 170 }, dockMenu());
+    const r = els.current.get(entry.id)!.firstElementChild!.getBoundingClientRect();
+    const s = uiScale();
+    setStack(false);
+    useSystem.getState().set({
+      contextMenu: vertical
+        ? { x: ds.position === 'left' ? r.right / s + 10 : r.left / s - 10, y: (r.top + r.height / 2) / s - 12, items: contextFor(entry, isRunning), anchor: ds.position === 'left' ? 'top-left' : 'top-right' }
+        : { x: (r.left + r.width / 2) / s, y: r.top / s - 8, items: contextFor(entry, isRunning), anchor: 'bottom-center' },
+      activeMenu: null,
+    });
+  };
+
+  const label = (entry: DockEntry | undefined) => (!entry ? '' : entry.kind === 'app' ? appName(entry.id) : entry.kind === 'trash' ? 'Trash' : entry.kind === 'downloads' ? 'Downloads' : entry.kind === 'min' ? entry.win.title : '');
+
+  const hidden = forceHidden || (ds.autohide && !revealed && !contextOpen && !drag && !fileDrag && !stack && !mission);
+  const away = hidden ? base + 40 : 0;
+  const hot = list.find((e) => e.id === hover);
+  const showTip = !!hot && hot.kind !== 'sep' && !drag && !contextOpen && !stack;
 
   return (
     <>
       <div
-        ref={containerRef}
-        className="absolute z-[8000]"
-        style={{ ...posStyle, transition: 'transform .35s cubic-bezier(.2,.9,.25,1)' }}
+        ref={root}
+        className={`dock dock-${ds.position}`}
+        style={{ transform: ds.position === 'bottom' ? `translateY(${away}px)` : ds.position === 'left' ? `translateX(${-away}px)` : `translateX(${away}px)`, ['--dock-m' as string]: `${max}px`, ['--dock-b' as string]: `${base}px` }}
+        onPointerMove={(e) => {
+          if (drag) return;
+          const p = pt(e);
+          mouse.current = vertical ? p.y : p.x;
+          mag.current.to(ds.magnification && !stack ? 1 : 0);
+          wake();
+        }}
         onPointerLeave={() => {
-          mouse.set(Infinity);
+          mag.current.to(0);
+          wake();
+          setHover(null);
           if (ds.autohide) setTimeout(() => setRevealed(false), 250);
         }}
+        onDragOver={(e) => e.preventDefault()}
       >
-        <div
-          className={`glass liquid flex ${vertical ? 'flex-col' : 'flex-row'} items-end`}
-          style={{ padding: pad, gap: 4, borderRadius: radius, alignItems: vertical ? (ds.position === 'left' ? 'flex-start' : 'flex-end') : 'flex-end' }}
-          onPointerMove={(e) => {
-            const p = pt(e);
-            mouse.set(vertical ? p.y : p.x);
-          }}
-          onPointerLeave={() => mouse.set(Infinity)}
-          onDragOver={(e) => e.preventDefault()}
-        >
-          {entries.map((en) => (
-            <DockItem key={en.id} entry={en} mouse={mouse} base={base} max={max} vertical={vertical} onDragStart={onDragStart} dragging={drag?.id === en.id} />
-          ))}
+        <div ref={glass} className="dock-glass lg lg-bar" style={{ borderRadius: Math.round(base * 0.36 + PAD) }} onContextMenu={(e) => { e.preventDefault(); useSystem.getState().openContextMenu({ clientX: pt(e).x, clientY: pt(e).y - 170 }, dockMenu()); }} />
+        {list.map((entry) => {
+          if (entry.kind === 'sep')
+            return (
+              <div key={entry.id} ref={(el) => void (el ? els.current.set(entry.id, el) : els.current.delete(entry.id))} className="dock-slot dock-sep" onPointerDown={startResize} onContextMenu={(e) => context(e, entry, false)}>
+                <i />
+              </div>
+            );
+          const isRunning = entry.kind === 'app' && (entry.id === 'finder' || running.includes(entry.id) || windowApps.includes(entry.id));
+          const count = entry.kind !== 'app' ? 0 : entry.id === 'appstore' ? countUpdates() : perApp[entry.id]?.badge !== false ? badges[entry.id] ?? 0 : 0;
+          const drop = entry.kind === 'trash' ? { 'data-drop-trash': '1' } : entry.kind === 'app' ? { 'data-drop-app': entry.id } : entry.kind === 'downloads' ? { 'data-drop-folder': DOWNLOADS } : {};
+          return (
+            <div key={entry.id} ref={(el) => void (el ? els.current.set(entry.id, el) : els.current.delete(entry.id))} className="dock-slot" style={{ visibility: drag?.id === entry.id ? 'hidden' : undefined }}>
+              <div
+                {...drop}
+                ref={(el) => {
+                  if (el) dockEls.set(entry.id, el);
+                  else dockEls.delete(entry.id);
+                }}
+                className="dock-icon"
+                role="button"
+                aria-label={label(entry)}
+                onPointerEnter={() => setHover(entry.id)}
+                onPointerDown={(e) => {
+                  if (e.button === 0 && entry.kind === 'app') startDrag(e, entry.id);
+                }}
+                onWheel={(e) => {
+                  // scrolling up on a running app shows all of its windows
+                  if (entry.kind === 'app' && isRunning && e.deltaY < -20 && !useSystem.getState().mission && useWindows.getState().windows.some((w) => w.appId === entry.id && !w.minimized)) {
+                    openApp(entry.id);
+                    useSystem.getState().set({ mission: 'app' });
+                  }
+                }}
+                onClick={() => click(entry)}
+                onContextMenu={(e) => context(e, entry, isRunning)}
+              >
+                <div className="dock-jump">
+                  {entry.kind === 'app' && <AppIcon id={entry.id} size={100} />}
+                  {entry.kind === 'trash' && <AppIcon id={trashFull ? 'trash-full' : 'trash'} size={100} />}
+                  {entry.kind === 'downloads' && <AppIcon id="downloads" size={100} />}
+                  {entry.kind === 'min' && <MinTile win={entry.win} />}
+                </div>
+                {count > 0 && <span className="dock-badge">{count > 99 ? '99+' : count}</span>}
+              </div>
+              <span className="dock-dot" data-on={ds.showIndicators && isRunning} />
+            </div>
+          );
+        })}
+        <div ref={tip} className="dock-tip" data-on={showTip} aria-hidden="true">
+          <span className="lg lg-tip">{label(hot)}</span>
         </div>
       </div>
+      {stack && <DockStack onClose={() => setStack(false)} />}
       {drag && (
-        <div className="fixed z-[9600] pointer-events-none" style={{ left: drag.x - base / 2, top: drag.y - base / 2, width: base, height: base, opacity: drag.remove ? 0.6 : 0.95 }}>
+        <div ref={floating} className="dock-floating" style={{ width: base, height: base }}>
           <AppIcon id={drag.id} size={base} />
-          {drag.remove && <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 glass-strong rounded-[6px] px-2 text-[11px] whitespace-nowrap">Remove</div>}
+          {drag.out && useApps.getState().dock.includes(drag.id) && <span className="lg lg-tip">Remove</span>}
         </div>
       )}
     </>
   );
+}
+
+/** Right-click on the Dock itself. */
+function dockMenu(): MenuItem[] {
+  const s = useSettings.getState();
+  const d = s.dock;
+  return [
+    { label: d.autohide ? 'Turn Hiding Off' : 'Turn Hiding On', action: () => s.patch('dock', { autohide: !d.autohide }) },
+    { label: d.magnification ? 'Turn Magnification Off' : 'Turn Magnification On', action: () => s.patch('dock', { magnification: !d.magnification }) },
+    { separator: true },
+    { label: 'Position on Screen', submenu: (['left', 'bottom', 'right'] as const).map((p) => ({ label: p[0].toUpperCase() + p.slice(1), checked: d.position === p, action: () => s.patch('dock', { position: p }) })) },
+    { label: 'Minimize Using', submenu: (['genie', 'scale'] as const).map((p) => ({ label: p === 'genie' ? 'Genie Effect' : 'Scale Effect', checked: d.minimizeEffect === p, action: () => s.patch('dock', { minimizeEffect: p }) })) },
+    { separator: true },
+    { label: 'Dock Settings…', action: () => openSettings('desktop') },
+  ];
 }
 
 export { dndState, dropAt };

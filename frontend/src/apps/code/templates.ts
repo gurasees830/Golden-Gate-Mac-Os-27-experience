@@ -86,6 +86,65 @@ console.log(\`Longest main span: \${longest.name} (\${longest.spanM} m)\`);
     },
   },
   {
+    id: 'python',
+    name: 'Python',
+    description: 'Real Python 3, with numpy, pandas and charts.',
+    open: 'main.py',
+    files: {
+      'main.py': `"""A small Python program. Press Run (F5) to try it."""
+import csv
+from collections import Counter
+from bridges import longest
+
+name = input("What's your name? ")
+print(f"Hello, {name}!")
+
+print("Longest main span:", longest())
+
+with open("rides.csv") as f:
+    days = Counter()
+    for row in csv.DictReader(f):
+        days[row["day"]] += int(row["rides"])
+
+for day, rides in days.most_common():
+    print(f"{day:<10} {'#' * (rides // 4)} {rides}")
+
+# Files you write appear in this project.
+with open("report.txt", "w") as f:
+    f.write(f"{sum(days.values())} rides in total\\n")
+`,
+      'bridges.py': `SPANS = {"Golden Gate": 1280, "Akashi Kaikyo": 1991, "Bandra-Worli Sea Link": 250}
+
+
+def longest():
+    return max(SPANS, key=SPANS.get)
+`,
+      'rides.csv': `day,rides
+Monday,34
+Tuesday,51
+Wednesday,46
+Friday,72
+Saturday,98
+`,
+      'chart.py': `# numpy and matplotlib download the first time you import them.
+import numpy as np
+import matplotlib.pyplot as plt
+
+x = np.linspace(-1, 1, 400)
+towers = 152 * x**2 + 75
+
+plt.figure(figsize=(8, 3.4))
+plt.plot(x * 640, towers, color="#d8432b", linewidth=3)
+plt.fill_between(x * 640, 67, towers, color="#d8432b", alpha=0.12)
+plt.axhline(67, color="#a62a1c", linewidth=2)
+plt.title("Main cable of the Golden Gate Bridge (simplified)")
+plt.xlabel("metres from the middle")
+plt.ylabel("height above water (m)")
+plt.show()
+`,
+    },
+  },
+  {
     id: 'empty',
     name: 'Empty Folder',
     description: 'Start from nothing.',

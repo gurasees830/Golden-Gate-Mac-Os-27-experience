@@ -442,6 +442,20 @@ export function TrackpadPane() {
         <Row label="Secondary click" sub="Right-click opens context menus.">
           <Toggle on={p.secondaryClick} onChange={(v) => patch('pointer', { secondaryClick: v })} />
         </Row>
+        <Row label="Elastic scrolling" sub="Lists stretch and spring back when you reach the end.">
+          <Toggle on={p.elasticScroll} onChange={(v) => patch('pointer', { elasticScroll: v })} />
+        </Row>
+      </Group>
+      <Group title="Pointer">
+        <Row label="Mac-style pointer" sub="Uses this desktop’s own arrow, hand and resize pointers.">
+          <Toggle on={p.cursors} onChange={(v) => patch('pointer', { cursors: v })} />
+        </Row>
+        <Row label="Pointer size">
+          <div className="w-[160px]"><Slider value={p.cursorSize} min={1} max={2.6} step={0.1} onChange={(v) => patch('pointer', { cursorSize: v })} ariaLabel="Pointer size" /></div>
+        </Row>
+        <Row label="Shake mouse pointer to locate" sub="Shake the mouse quickly to make the pointer bigger.">
+          <Toggle on={p.shakeToLocate} onChange={(v) => patch('pointer', { shakeToLocate: v })} />
+        </Row>
       </Group>
       <div className="card p-4 flex items-center gap-3">
         <span className="text-[12px] flex-1">Test your double-click speed:</span>
