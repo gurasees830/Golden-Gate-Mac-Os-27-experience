@@ -64,7 +64,7 @@ Problems the tests and checks caught, now fixed: the 1.0 build shipped without a
 | Google Maps, Places and directions | `VITE_GOOGLE_MAPS_API_KEY` |
 | Live weather | Network access to `api.open-meteo.com` (no key needed) |
 | Python | Network access to `cdn.jsdelivr.net` the first time |
-| Automatic deployment | The `FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GB29` repository secret, from `firebase init hosting:github` |
+| Automatic deployment | The `FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GS4827` repository secret, from `firebase init hosting:github` |
 | FaceTime / Photo Booth / Voice Memos | Camera or microphone permission in your browser |
 
 ## Licensing of assets

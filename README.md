@@ -4,7 +4,7 @@
 
 **Try a Mac‑like desktop from Windows, Linux or a Chromebook. No install, no account.**
 
-[**▶ Live demo — golden-gate-os-gb29.web.app**](https://golden-gate-os-gb29.web.app)
+[**▶ Live demo — golden-gate-os-gs4827.web.app**](https://golden-gate-os-gs4827.web.app)
 
 ![React](https://img.shields.io/badge/React_19-20232a?logo=react&logoColor=61dafb)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
@@ -139,7 +139,7 @@ Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/dep
 The run only turns green when the live site really has what you pushed. Check it yourself at any time:
 
 ```bash
-node frontend/scripts/verify-live.mjs https://golden-gate-os-gb29.web.app $(git rev-parse HEAD)
+node frontend/scripts/verify-live.mjs https://golden-gate-os-gs4827.web.app $(git rev-parse HEAD)
 ```
 
 **One-time setup**, on the computer you deploy from:
@@ -151,7 +151,7 @@ node frontend/scripts/verify-live.mjs https://golden-gate-os-gb29.web.app $(git 
    firebase init hosting:github
    ```
 
-   It creates a service account for Hosting and saves its key as the secret `FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GB29`. If it also writes `firebase-hosting-*.yml` files into `.github/workflows`, delete them: `deploy.yml` already does that job.
+   It creates a service account for Hosting and saves its key as the secret `FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GS4827`. If it also writes `firebase-hosting-*.yml` files into `.github/workflows`, delete them: `deploy.yml` already does that job.
 
 2. Give GitHub your two API keys, so that Maps and YouTube search keep working. `gh secret set -f .env.local` copies them from your file, or add `VITE_YOUTUBE_API_KEY` and `VITE_GOOGLE_MAPS_API_KEY` by hand under [Settings ▸ Secrets ▸ Actions](https://github.com/gurasees830/Golden-Gate-Mac-Os-27-experience/settings/secrets/actions).
 

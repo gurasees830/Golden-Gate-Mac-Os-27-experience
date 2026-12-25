@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 env:
-  SITE_URL: https://golden-gate-os-gb29.web.app
-  FIREBASE_PROJECT: golden-gate-os-gb29
+  SITE_URL: https://golden-gate-os-gs4827.web.app
+  FIREBASE_PROJECT: golden-gate-os-gs4827
   # the runner's own Chrome runs the browser tests
   PW_CHANNEL: chrome
 
@@ -71,7 +71,7 @@ jobs:
     outputs:
       deployed: ${{ steps.can.outputs.go }}
     env:
-      SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GB29 }}
+      SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GS4827 }}
       HAS_KEYS: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY != '' && secrets.VITE_YOUTUBE_API_KEY != '' }}
       ALLOW_WITHOUT_KEYS: ${{ vars.DEPLOY_WITHOUT_API_KEYS == 'true' }}
     steps:
