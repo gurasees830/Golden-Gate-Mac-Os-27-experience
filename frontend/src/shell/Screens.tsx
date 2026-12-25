@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Moon, RotateCcw, Power, Check, Lock } from 'lucide-react';
 import { useSystem } from '../stores/system';
 import { useSettings, hashPasscode, ACCENTS, type Accent } from '../stores/settings';
@@ -6,8 +6,9 @@ import { SystemMark } from '../icons/Glyphs';
 import { Wallpaper, WALLPAPERS, thumbUrl } from './Wallpaper';
 import { useClock } from '../lib/clock';
 import { Avatar } from '../components/ui';
+import { GlassText } from '../components/GlassText';
 import { playStartup } from '../lib/sound';
-import { restoreSession, wake } from './actions';
+import { enterImmersive, restoreSession, wake } from './actions';
 import { notify } from '../stores/notifications';
 import { useFs } from '../stores/fs';
 import { waitForHydration } from '../lib/persist';
@@ -53,9 +54,7 @@ function BigClock() {
   return (
     <div className="flex flex-col items-center text-white select-none" style={{ textShadow: '0 2px 20px rgba(0,0,0,.25)' }}>
       <div className="text-[22px] font-semibold opacity-90">{now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-      <div className="text-[110px] font-bold leading-none tracking-[-0.03em] mt-1" style={{ fontVariationSettings: '"wght" 700', opacity: 0.92 }}>
-        {time}
-      </div>
+      <GlassText text={time} size={128} />
     </div>
   );
 }
@@ -69,6 +68,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
   const [active, setActive] = useState(mode === 'login');
   const inputRef = useRef<HTMLInputElement>(null);
   const needsPass = !!user.passcodeHash;
+  const leaving = useSystem((s) => s.power === 'desktop');
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -78,11 +78,13 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   });
-  useEffect(() => {
-    if (active) setTimeout(() => inputRef.current?.focus(), 50);
+  // at once, so the key that wakes the screen is also the first letter of the passcode
+  useLayoutEffect(() => {
+    if (active) inputRef.current?.focus();
   }, [active]);
 
   const submit = async () => {
+    if (useSystem.getState().power === 'desktop') return; // already on the way in
     if (needsPass) {
       const h = await hashPasscode(pw, user.passcodeSalt ?? '');
       if (h !== user.passcodeHash) {
@@ -94,14 +96,17 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
       }
     }
     const wasLogin = mode === 'login';
+    enterImmersive();
     set({ power: 'desktop' });
     if (wasLogin) void restoreSession();
   };
 
   return (
     <div className="absolute inset-0 overflow-hidden" onPointerDown={() => setActive(true)}>
-      <Wallpaper blur={active ? 24 : 0} dim={active ? 0.12 : 0.05} />
-      <div className="absolute top-[9%] inset-x-0 flex justify-center transition-transform duration-500" style={{ transform: active ? 'scale(.82) translateY(-30px)' : undefined }}>
+      <Wallpaper blur={0} dim={leaving ? 0 : 0.04} />
+      <div className="login-ui absolute inset-0">
+      <div className="login-shade" />
+      <div className="login-clock absolute top-[9%] inset-x-0 flex justify-center">
         <BigClock />
       </div>
       <div className="absolute bottom-[13%] inset-x-0 flex flex-col items-center gap-3 text-white">
@@ -141,13 +146,13 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
           </form>
         )}
         {active && !needsPass && (
-          <button className="h-[30px] px-5 rounded-full border-0 text-[13px] text-white" style={{ background: 'rgba(255,255,255,.22)', backdropFilter: 'blur(20px)' }} onClick={() => void submit()}>
+          <button className="h-[30px] px-5 rounded-full border-0 text-[13px] font-medium text-white" style={{ background: 'rgba(255,255,255,.2)', backdropFilter: 'blur(20px) saturate(1.3) brightness(.78)', boxShadow: 'inset 0 0 0 .5px rgba(255,255,255,.4)' }} onClick={() => void submit()}>
             {mode === 'locked' ? 'Unlock' : 'Log In'} <ArrowRight size={12} className="inline -mt-[2px]" />
           </button>
         )}
         {tries >= 2 && user.hint && <div className="text-[12px] text-white/80">Hint: {user.hint}</div>}
         {tries >= 1 && <div className="text-[11px] text-white/70">This passcode only exists in this browser. Forgot it? Use Settings → Erase from another profile, or clear site data.</div>}
-        {!active && <div className="text-[12px] text-white/70">{needsPass ? 'Click or press any key to unlock' : 'Click or press Return to log in'}</div>}
+        {!active && <div className="text-[12px] text-white/90" style={{ textShadow: '0 1px 5px rgba(0,0,0,.55)' }}>{needsPass ? 'Click or press any key to unlock' : 'Click or press Return to log in'}</div>}
       </div>
       {mode === 'login' && active && (
         <div className="absolute bottom-6 inset-x-0 flex justify-center gap-10 text-white/90 text-[11px]">
@@ -157,7 +162,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
             { label: 'Shut Down', icon: <Power size={18} />, run: () => { set({ power: 'shuttingdown' }); setTimeout(() => set({ power: 'off' }), 1000); } },
           ].map((b) => (
             <button key={b.label} className="flex flex-col items-center gap-1 border-0 bg-transparent text-white/90" onClick={b.run}>
-              <span className="w-[38px] h-[38px] rounded-full grid place-items-center" style={{ background: 'rgba(255,255,255,.2)', backdropFilter: 'blur(20px)' }}>
+              <span className="w-[38px] h-[38px] rounded-full grid place-items-center" style={{ background: 'rgba(255,255,255,.2)', backdropFilter: 'blur(20px) saturate(1.3) brightness(.78)' }}>
                 {b.icon}
               </span>
               {b.label}
@@ -165,6 +170,7 @@ export function LoginScreen({ mode }: { mode: 'login' | 'locked' }) {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -273,6 +279,7 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
   const [computer, setComputer] = useState('');
   const [pass, setPass] = useState('');
   const [hint, setHint] = useState('');
+  const [full, setFull] = useState(document.fullscreenEnabled);
 
   useEffect(() => {
     if (step !== -1) return;
@@ -280,7 +287,11 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
     return () => clearInterval(t);
   }, [step]);
 
-  const finish = async () => {
+  const finish = async (full = false) => {
+    if (full) {
+      s.set({ immersive: true });
+      enterImmersive();
+    }
     const fullName = name.trim() || 'Guest';
     const account = fullName.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'guest';
     let passcodeHash: string | undefined;
@@ -307,10 +318,10 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
       <div className="text-[13px] muted text-center mt-2 mb-6 max-w-[460px] mx-auto">{sub}</div>
       <div className="flex-1">{body}</div>
       <div className="flex justify-between mt-6">
-        <button className="btn lg" onClick={() => setStep((x) => Math.max(-1, x - 1))}>
+        <button className="btn big" onClick={() => setStep((x) => Math.max(-1, x - 1))}>
           Back
         </button>
-        <button className="btn lg primary" disabled={disabled} onClick={next}>
+        <button className="btn big primary" disabled={disabled} onClick={next}>
           {nextLabel}
         </button>
       </div>
@@ -319,7 +330,8 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
 
   return (
     <div className="absolute inset-0 overflow-hidden">
-      <Wallpaper blur={step === -1 ? 0 : 30} dim={step === -1 ? 0.25 : 0.15} />
+      <Wallpaper blur={step === -1 ? 0 : 30} dim={step === -1 ? 0.22 : 0.15} />
+      {step === -1 && <div className="login-shade" />}
       <div className="absolute inset-0 grid place-items-center">
         {step === -1 && (
           <div className="flex flex-col items-center gap-10 text-white">
@@ -329,7 +341,7 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
             <button className="h-[40px] px-7 rounded-full border-0 text-[15px] font-semibold text-white" style={{ background: 'rgba(255,255,255,.22)', backdropFilter: 'blur(20px)', boxShadow: 'inset 0 0 0 .5px rgba(255,255,255,.5)' }} onClick={() => setStep(0)}>
               Get Started <ArrowRight size={15} className="inline -mt-[2px]" />
             </button>
-            <div className="text-[11.5px] text-white/70 max-w-[440px] text-center">
+            <div className="text-[12px] font-medium text-white max-w-[440px] text-center" style={{ textShadow: '0 1px 2px rgba(0,0,0,.6), 0 0 12px rgba(0,0,0,.55)' }}>
               Golden Gate is an independent, browser-based desktop simulator inspired by macOS. It is not made by or affiliated with Apple.
             </div>
           </div>
@@ -407,8 +419,12 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
                   <span className="text-[11.5px]">{w.name}</span>
                 </button>
               ))}
+              <label className="col-span-3 flex items-center justify-center gap-2 text-[13px] mt-2">
+                <input type="checkbox" className="check" checked={full} onChange={(e) => setFull(e.target.checked)} />
+                Fill the whole screen, so nothing of the browser is left
+              </label>
             </div>,
-            () => void finish(),
+            () => void finish(full),
             'Start Using Golden Gate',
           )}
       </div>

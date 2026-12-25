@@ -5,7 +5,8 @@ import { useSystem } from '../stores/system';
 import { activeAppId, focusedWindow, useWindows } from '../stores/windows';
 import type { MenuItem } from '../types';
 import { buildMenus } from './appMenus';
-import { confirmPower, forceQuitDialog, lockScreen, takeScreenshot } from './actions';
+import { startVision } from './VisualIntelligence';
+import { confirmPower, forceQuitDialog, lockScreen, missionControl, showDesktopToggle, stepSpace, takeScreenshot, toggleSpotlight } from './actions';
 
 export function normalizeKey(e: KeyboardEvent): string {
   const c = e.code || '';
@@ -109,10 +110,17 @@ export function useShortcuts(active: boolean) {
         return false;
       };
       if (
-        run('spotlight', [s.keyboard.spotlightShortcut, 'mod+k'], () => sys.set({ spotlight: !useSystem.getState().spotlight, launchpad: false, activeMenu: null })) ||
+        run('spotlight', [s.keyboard.spotlightShortcut, 'mod+k'], () => toggleSpotlight()) ||
+        run('mission', ['f3', ...(editable ? [] : ['ctrl+arrowup'])], () => missionControl('all')) ||
+        (!editable && run('expose', 'ctrl+arrowdown', () => missionControl('app'))) ||
+        (!editable && run('space-left', 'ctrl+arrowleft', () => stepSpace(-1))) ||
+        (!editable && run('space-right', 'ctrl+arrowright', () => stepSpace(1))) ||
+        run('show-desktop', 'mod+f3', showDesktopToggle) ||
+        run('dock-hiding', 'mod+alt+d', () => s.patch('dock', { autohide: !s.dock.autohide })) ||
         run('launchpad', 'f4', () => sys.set({ launchpad: !useSystem.getState().launchpad, spotlight: false })) ||
         run('screenshot', 'mod+shift+3', () => void takeScreenshot('screen')) ||
         run('screenshot-window', 'mod+shift+4', () => void takeScreenshot('window')) ||
+        run('vision', ['mod+shift+6', 'mod+shift+space'], startVision) ||
         run('lock', 'ctrl+mod+q', lockScreen) ||
         run('logout', 'mod+shift+q', () => void confirmPower('logout')) ||
         run('forcequit', 'mod+alt+escape', () => void forceQuitDialog()) ||

@@ -6,7 +6,7 @@ import { TitleBar, useMenus, useWindow } from '../../shell/windowContext';
 import { useNotes, noteTitle, type Note } from '../../stores/data';
 import { SearchField, EmptyState } from '../../components/ui';
 import { uid } from '../../lib/persist';
-import { relativeDay } from '../../lib/format';
+import { relativeDay, plural } from '../../lib/format';
 import { confirmDialog, promptDialog, useSystem } from '../../stores/system';
 import { replaceInEditable } from '../../lib/textReplace';
 import { pt } from '../../lib/screen';
@@ -28,6 +28,7 @@ export default function Notes({ win }: AppProps) {
   const saveTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
+    if (win.args?.newNote) return newNote();
     const id = win.args?.noteId as string | undefined;
     if (id) {
       const n = notes.find((x) => x.id === id);
@@ -110,7 +111,7 @@ export default function Notes({ win }: AppProps) {
   useMenus(
     [
       { title: 'File', items: [{ label: 'New Note', shortcut: 'mod+n', action: newNote }, { label: 'New Folder', shortcut: 'mod+shift+n', action: () => void newFolder() }, { separator: true }, { label: current?.pinned ? 'Unpin Note' : 'Pin Note', disabled: !current, action: () => current && upsert({ ...current, pinned: !current.pinned }) }, { label: 'Delete', shortcut: 'mod+backspace', disabled: !current, action: () => void deleteNote() }] },
-      { title: 'Edit', items: [{ label: 'Undo', shortcut: 'mod+z', action: () => exec('undo') }, { label: 'Redo', shortcut: 'mod+shift+z', action: () => exec('redo') }, { separator: true }, { label: 'Find', shortcut: 'mod+f', action: () => searchRef.current?.focus() }] },
+      { title: 'Edit', extend: true, items: [{ label: 'Undo', shortcut: 'mod+z', action: () => exec('undo') }, { label: 'Redo', shortcut: 'mod+shift+z', action: () => exec('redo') }, { separator: true }, { label: 'Find', shortcut: 'mod+f', action: () => searchRef.current?.focus() }] },
       {
         title: 'Format',
         items: [
@@ -193,7 +194,7 @@ export default function Notes({ win }: AppProps) {
         <TitleBar lights={false} showTitle={false} className="chrome hairline-b !px-3 !gap-2">
           <div className="min-w-0 flex-1">
             <div className="font-bold text-[13px] truncate">{folder === DELETED ? 'Recently Deleted' : folder === 'all' ? 'All On My Mac' : folders.find((f) => f.id === folder)?.name}</div>
-            <div className="text-[11px] muted">{list.length} notes</div>
+            <div className="text-[11px] muted">{plural(list.length, 'note')}</div>
           </div>
           <button className="tb-btn" aria-label="Delete note" disabled={!current} onClick={() => void deleteNote()}>
             <Trash2 size={16} />

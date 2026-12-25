@@ -32,7 +32,7 @@ export default function Screenshot({ win }: AppProps) {
         <label className="flex items-center gap-2 text-[12.5px]"><Timer size={14} /> Timer
           <select className="popup" value={delay} onChange={(e) => setDelay(Number(e.target.value))}><option value={0}>None</option><option value={5}>5 seconds</option><option value={10}>10 seconds</option></select>
         </label>
-        <button className="btn primary lg" onClick={() => void capture()}>{count ? `Capturing in ${count}…` : 'Capture'}</button>
+        <button className="btn primary big" onClick={() => void capture()}>{count ? `Capturing in ${count}…` : 'Capture'}</button>
         <div className="text-[11px] muted text-center">Saved to your Desktop as PNG. Shortcuts: {formatShortcut('mod+shift+3')} desktop, {formatShortcut('mod+shift+4')} front window. Captures the simulator only — not your real screen.</div>
       </div>
     </div>

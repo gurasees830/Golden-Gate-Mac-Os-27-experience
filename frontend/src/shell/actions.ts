@@ -7,6 +7,8 @@ import { appForMime, appName, getApp } from '../lib/appRegistry';
 import { playStartup, playUi } from '../lib/sound';
 import type { AppId } from '../types';
 import { kvStorage } from '../lib/db';
+import type { SiriAttachment } from '../stores/siri';
+import { setOpenOrigin } from '../lib/screen';
 
 export function openApp(appId: AppId, args?: Record<string, unknown>, opts?: { forceNew?: boolean }) {
   const def = getApp(appId);
@@ -22,8 +24,8 @@ export function openApp(appId: AppId, args?: Record<string, unknown>, opts?: { f
     return null;
   }
   const sys = useSystem.getState();
-  sys.set({ launchpad: false, spotlight: false });
-  const running = useWindows.getState().windows.some((w) => w.appId === appId);
+  sys.set({ launchpad: false, spotlight: false, mission: null, showDesktop: false });
+  const running = useWindows.getState().running.includes(appId) || useWindows.getState().windows.some((w) => w.appId === appId);
   if (!running && useSettings.getState().dock.animateOpening) {
     sys.set({ dockBounce: { ...sys.dockBounce, [appId]: Date.now() } });
   }
@@ -33,7 +35,9 @@ export function openApp(appId: AppId, args?: Record<string, unknown>, opts?: { f
     if (wins.length) {
       const visible = wins.filter((w) => !w.minimized);
       if (visible.length) useWindows.getState().showApp(appId);
-      const target = (visible.length ? visible : wins).reduce((a, b) => (a.z > b.z ? a : b));
+      // prefer a window on this desktop before travelling to another Space
+      const here = visible.filter((w) => w.space === useWindows.getState().space);
+      const target = (here.length ? here : visible.length ? visible : wins).reduce((a, b) => (a.z > b.z ? a : b));
       useWindows.getState().restore(target.id);
       return target.id;
     }
@@ -41,7 +45,8 @@ export function openApp(appId: AppId, args?: Record<string, unknown>, opts?: { f
   return useWindows.getState().open(appId, args, opts);
 }
 
-export function openFile(nodeId: string, withApp?: AppId) {
+export function openFile(nodeId: string, withApp?: AppId, from?: Element | null) {
+  setOpenOrigin(from);
   const fs = useFs.getState();
   const node = fs.nodes[nodeId];
   if (!node) return;
@@ -94,30 +99,73 @@ export async function emptyTrash() {
 }
 
 // ---------------------------------------------------------------- power
-async function saveSession() {
+/** Arguments that ask an app to do something once, and must not run again when its window reopens. */
+const ONE_TIME = new Set(['_nonce', 'newNote', 'compose', 'to', 'tab', 'reminderId', 'eventId', 'place']);
+const lasting = (args?: Record<string, unknown>) => args && Object.fromEntries(Object.entries(args).filter(([k]) => !ONE_TIME.has(k)));
+
+let sessionLive = false; // true between logging in and logging out
+export async function saveSession() {
   const reopen = useSettings.getState().reopenWindows;
   const wins = useWindows.getState().windows;
-  const session = reopen ? wins.map((w) => ({ appId: w.appId, bounds: w.bounds, args: w.args })) : [];
+  // which desktop each window was on, by position
+  const desks = useWindows.getState().spaces.filter((s) => s.kind === 'desktop').map((s) => s.id);
+  const session = reopen ? wins.map((w) => ({ appId: w.appId, bounds: w.fullscreen ? w.prevBounds ?? w.bounds : w.bounds, args: lasting(w.args), desk: Math.max(0, desks.indexOf(w.homeSpace ?? w.space)) })) : [];
   await kvStorage.setItem('session', JSON.stringify(session));
+}
+
+/** Remember open windows as they change, so a refresh or a crash brings the desktop back as it was. */
+export function installSessionSaving() {
+  let timer = 0;
+  const save = () => sessionLive && void saveSession();
+  const off = useWindows.subscribe((s, p) => {
+    if (s.windows === p.windows || !sessionLive) return;
+    clearTimeout(timer);
+    timer = window.setTimeout(save, 900);
+  });
+  const hidden = () => document.visibilityState === 'hidden' && save();
+  document.addEventListener('visibilitychange', hidden);
+  return () => {
+    off();
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', hidden);
+  };
 }
 
 export async function restoreSession() {
   const raw = await kvStorage.getItem('session');
+  sessionLive = true;
   const loginItems = useSettings.getState().loginItems;
   const opened = new Set<string>();
   if (raw && useSettings.getState().reopenWindows) {
     try {
-      const list = JSON.parse(raw) as { appId: AppId; bounds: { x: number; y: number; w: number; h: number }; args?: Record<string, unknown> }[];
+      const list = JSON.parse(raw) as { appId: AppId; bounds: { x: number; y: number; w: number; h: number }; args?: Record<string, unknown>; desk?: number }[];
+      const first = useWindows.getState().space;
       for (const w of list) {
         if (!getApp(w.appId) || !isInstalled(w.appId) || getApp(w.appId)?.hidden) continue;
-        useWindows.getState().open(w.appId, w.args, { forceNew: true, bounds: w.bounds });
+        const ws = useWindows.getState();
+        while (useWindows.getState().spaces.length <= Math.min(w.desk ?? 0, 15)) ws.addSpace();
+        const id = ws.open(w.appId, w.args, { forceNew: true, bounds: w.bounds });
+        const desk = useWindows.getState().spaces[w.desk ?? 0];
+        if (id && desk && desk.id !== useWindows.getState().space) ws.moveToSpace(id, desk.id);
         opened.add(w.appId);
       }
+      useWindows.getState().setSpace(first);
     } catch {
       /* ignore corrupt session */
     }
   }
   for (const id of loginItems) if (!opened.has(id) && isInstalled(id)) openApp(id);
+  // started from a taskbar shortcut ("Terminal", "Notes"…)
+  const wanted = new URLSearchParams(location.search).get('open');
+  if (wanted && getApp(wanted) && isInstalled(wanted)) {
+    openApp(wanted);
+    history.replaceState(history.state, '', location.pathname);
+  }
+}
+
+/** Fill the screen at login when that's how the person likes it. Must run inside a click or key press. */
+export function enterImmersive() {
+  if (useSettings.getState().immersive && !document.fullscreenElement && document.fullscreenEnabled) toggleBrowserFullscreen();
 }
 
 export function lockScreen() {
@@ -138,8 +186,10 @@ export function wake() {
 
 async function quitEverything(): Promise<boolean> {
   await saveSession();
+  sessionLive = false; // the windows about to close are the ones to bring back
   const ok = await useWindows.getState().closeAll();
   if (!ok) {
+    sessionLive = true;
     useSystem.getState().showToast('An app with unsaved changes cancelled the request.');
     return false;
   }
@@ -211,10 +261,33 @@ export async function forceQuitDialog() {
 }
 
 export function showDesktopToggle() {
+  const sys = useSystem.getState();
+  if (sys.showDesktop) return sys.set({ showDesktop: false });
   const ws = useWindows.getState();
-  const anyVisible = ws.windows.some((w) => !w.minimized && !w.hidden);
-  if (anyVisible) useWindows.setState((s) => ({ windows: s.windows.map((w) => (!w.minimized && !w.hidden ? { ...w, hidden: true } : w)) }));
-  else ws.showAll();
+  if (ws.windows.some((w) => !w.minimized && !w.hidden && !w.fullscreen && w.space === ws.space)) sys.set({ showDesktop: true, mission: null });
+}
+
+/** Open or close Spotlight in its plain search mode. */
+export function toggleSpotlight() {
+  const sys = useSystem.getState();
+  sys.set(sys.spotlight ? { spotlight: false } : { spotlight: true, spotlightMode: 'search', siriAttachment: null, siriPrompt: null, activeMenu: null, contextMenu: null, controlCenter: false, notificationCenter: false, launchpad: false });
+}
+
+/** Open Siri in Spotlight, optionally with something to talk about and a first question. */
+export function openSiri(attachment?: SiriAttachment | null, prompt?: string) {
+  if (!useSettings.getState().siri.enabled) return openSettings('siri');
+  useSystem.getState().set({ spotlight: true, spotlightMode: 'siri', siriAttachment: attachment ?? null, siriPrompt: prompt ?? null, activeMenu: null, contextMenu: null, controlCenter: false, notificationCenter: false, launchpad: false, mission: null });
+}
+
+export function missionControl(kind: 'all' | 'app' = 'all') {
+  const sys = useSystem.getState();
+  sys.set({ mission: sys.mission === kind ? null : kind, launchpad: false, spotlight: false, showDesktop: false });
+}
+
+/** ⌃← and ⌃→: step to the next desktop or full-screen app. */
+export function stepSpace(delta: number) {
+  useSystem.getState().set({ showDesktop: false });
+  useWindows.getState().stepSpace(delta);
 }
 
 export async function takeScreenshot(mode: 'screen' | 'window' = 'screen') {

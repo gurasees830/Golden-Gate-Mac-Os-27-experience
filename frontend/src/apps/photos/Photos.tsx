@@ -9,7 +9,7 @@ import { useFs, fileUrl, PICTURES, importHostFiles, trashItems } from '../../sto
 import { useSettings } from '../../stores/settings';
 import { useSystem, promptDialog } from '../../stores/system';
 import { SearchField, EmptyState, Slider } from '../../components/ui';
-import { formatBytes } from '../../lib/format';
+import { formatBytes, plural } from '../../lib/format';
 import { moveToTrash } from '../../shell/actions';
 import { pt } from '../../lib/screen';
 
@@ -150,7 +150,7 @@ export default function Photos({ win }: AppProps) {
         <TitleBar lights={false} showTitle={false} className="chrome hairline-b !gap-3" style={{ paddingLeft: 16 }}>
           <div className="min-w-0">
             <div className="font-bold text-[14px] truncate">{title}</div>
-            <div className="text-[11px] muted">{list.length} items</div>
+            <div className="text-[11px] muted">{plural(list.length, 'item')}</div>
           </div>
           <div className="flex-1" />
           <div className="w-[110px]" data-no-drag><Slider value={zoom} min={80} max={260} step={10} onChange={setZoom} ariaLabel="Thumbnail size" /></div>

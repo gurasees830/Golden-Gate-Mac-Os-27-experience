@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useSystem } from './stores/system';
 import { useSettings, resolvedTheme, ACCENTS } from './stores/settings';
 import { useWindows } from './stores/windows';
@@ -14,7 +14,10 @@ import { Spotlight } from './shell/Spotlight';
 import { Launchpad } from './shell/Launchpad';
 import { ControlCenter } from './shell/ControlCenter';
 import { NotificationCenter, Banners } from './shell/NotificationCenter';
-import { ContextMenuLayer, DialogLayer, DndGhost, QuickLook, ShortcutsPanel, Toast } from './shell/Overlays';
+import { ContextMenuLayer, DialogLayer, DndGhost, ShortcutsPanel, Toast } from './shell/Overlays';
+import { QuickLook } from './shell/QuickLook';
+import { VisualIntelligence } from './shell/VisualIntelligence';
+import { WritingTools } from './shell/WritingTools';
 import { BootScreen, LoginScreen, Onboarding, PowerOverlay, Screensaver } from './shell/Screens';
 import { useShortcuts } from './shell/useShortcuts';
 import { useSystemTicker } from './shell/useSystemTicker';
@@ -23,6 +26,18 @@ import { notify } from './stores/notifications';
 import { useCloudSync } from './services/cloud';
 import { ScreenshotLayer } from './lib/screenshot';
 import { AppSwitcher } from './shell/AppSwitcher';
+import { IconFilters } from './icons/AppIcon';
+import { openTextMenu } from './shell/textMenu';
+import { installCursors } from './shell/cursors';
+import { installElasticScroll } from './lib/elastic';
+import { announceUpdate } from './lib/updates';
+import { installSessionSaving, restoreSession } from './shell/actions';
+import { installSelectMenus } from './shell/selectMenu';
+import { useLinger } from './lib/presence';
+import { installClipboardHistory } from './stores/clipboard';
+import { WidgetGallery } from './shell/widgets/DesktopWidgets';
+import { MissionControl, StageStrip } from './shell/MissionControl';
+import { installStage, registerDesk, registerGhostHost } from './shell/stage';
 
 function useThemeAttributes() {
   const s = useSettings();
@@ -60,32 +75,58 @@ function DisplayFilters() {
   );
 }
 
-function DesktopShell() {
+function DesktopShell({ entering }: { entering: boolean }) {
+  // the Dock rises and the menu bar drops in after logging in
+  useLayoutEffect(() => {
+    if (!entering) return;
+    const root = document.documentElement;
+    root.dataset.arrive = '1';
+    const t = setTimeout(() => delete root.dataset.arrive, 1500);
+    return () => {
+      clearTimeout(t);
+      delete root.dataset.arrive;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => preloadApps(), []);
   useEffect(() => {
-    // put the new Code Studio in existing Docks once, next to Terminal
-    if (localStorage.getItem('gg.dock.code')) return;
-    localStorage.setItem('gg.dock.code', '1');
-    const a = useApps.getState();
-    if (!a.dock.includes('code')) a.addToDock('code', a.dock.includes('terminal') ? a.dock.indexOf('terminal') + 1 : undefined);
+    // apps that arrived with an update join existing Docks once
+    for (const [id, after] of [['code', 'terminal'], ['siri', 'launchpad']]) {
+      if (localStorage.getItem(`gg.dock.${id}`)) continue;
+      localStorage.setItem(`gg.dock.${id}`, '1');
+      const a = useApps.getState();
+      if (!a.dock.includes(id)) a.addToDock(id, a.dock.includes(after) ? a.dock.indexOf(after) + 1 : undefined);
+    }
   }, []);
-  const fullscreen = useWindows((s) => {
-    let best = null as null | (typeof s.windows)[number];
-    for (const w of s.windows) if (!w.minimized && (!best || w.z > best.z)) best = w;
-    return !!best?.fullscreen;
-  });
+  useEffect(() => installStage(), []);
+  useEffect(() => installSessionSaving(), []);
+  useEffect(() => {
+    const t = setTimeout(announceUpdate, 1800);
+    return () => clearTimeout(t);
+  }, []);
+  const fullscreen = useWindows((s) => s.spaces.find((x) => x.id === s.space)?.kind === 'fullscreen');
+  const mission = useSystem((s) => !!s.mission);
+  const autohide = useSettings((s) => s.menubar.autohide);
   return (
     <>
-      <Wallpaper />
-      <Desktop />
+      <div ref={registerDesk} className="desk-layer">
+        <Wallpaper />
+        <Desktop />
+      </div>
+      <div ref={registerGhostHost} className="absolute inset-0 pointer-events-none" />
       <WindowManager />
-      <MenuBar hidden={fullscreen || useSettings.getState().menubar.autohide} />
-      <Dock hidden={fullscreen} />
+      <StageStrip />
+      <MenuBar hidden={(fullscreen && !mission) || autohide} />
+      <Dock hidden={fullscreen && !mission} />
+      <MissionControl />
       <Launchpad />
       <Spotlight />
       <ControlCenter />
       <NotificationCenter />
       <Banners />
+      <WidgetGallery />
+      <VisualIntelligence />
+      <WritingTools />
       <QuickLook />
       <ShortcutsPanel />
       <DndGhost />
@@ -95,6 +136,7 @@ function DesktopShell() {
       <ScreenshotLayer />
       <AppSwitcher />
       <Screensaver />
+      <div id="overlay-root" />
     </>
   );
 }
@@ -106,9 +148,18 @@ export default function App() {
   const a11y = useSettings((s) => s.accessibility);
   useThemeAttributes();
   const onDesktop = power === 'desktop' || power === 'sleep';
+  // the login screen stays on top for a moment, fading away over the desktop
+  const atDoor = power === 'login' || power === 'locked';
+  const signingIn = useLinger(atDoor, 620);
+  const last = useRef(power);
+  if (power !== 'desktop') last.current = power;
   useShortcuts(onDesktop);
   useSystemTicker(onDesktop);
   useEffect(() => installHostGuards(), []);
+  useEffect(() => installCursors(), []);
+  useEffect(() => installClipboardHistory(), []);
+  useEffect(() => installElasticScroll(), []);
+  useEffect(() => installSelectMenus(), []);
   useEffect(() => {
     if (!onDesktop || !keyboardCaptureSupported() || localStorage.getItem('gg.fsHint') === '1') return;
     const t = setTimeout(() => {
@@ -128,13 +179,14 @@ export default function App() {
   );
 
   const filter = [a11y.invertColors ? 'invert(1) hue-rotate(180deg)' : '', a11y.grayscale ? 'grayscale(1)' : ''].filter(Boolean).join(' ') || undefined;
-  const showDesktop = power === 'desktop' || power === 'sleep' || power === 'restarting' || power === 'shuttingdown' || power === 'loggingout';
+  const showDesktop = power === 'desktop' || power === 'locked' || power === 'sleep' || power === 'restarting' || power === 'shuttingdown' || power === 'loggingout';
 
   return (
     <div
       className="fixed inset-0 overflow-hidden bg-black"
       onContextMenu={(e) => {
-        if (!(e.target as HTMLElement).closest('input,textarea,[contenteditable="true"]')) e.preventDefault();
+        if (e.defaultPrevented || openTextMenu(e)) return;
+        if (!e.shiftKey && !(e.target as HTMLElement).closest('[data-own-keys]')) e.preventDefault();
       }}
     >
       <div
@@ -149,17 +201,22 @@ export default function App() {
             }}
           />
         )}
-        {power === 'onboarding' && <Onboarding onFinish={() => set({ power: 'desktop' })} />}
-        {power === 'login' && <LoginScreen mode="login" />}
-        {showDesktop && <DesktopShell />}
-        {power === 'locked' && (
-          <div className="absolute inset-0 z-[9970]">
-            <LoginScreen mode="locked" />
+        {power === 'onboarding' && <Onboarding onFinish={() => { set({ power: 'desktop' }); void restoreSession(); }} />}
+        {showDesktop && (
+          // apps keep running behind the lock screen, out of sight and out of reach
+          <div className="contents" inert={power === 'locked'} style={power === 'locked' ? { visibility: 'hidden' } : undefined}>
+            <DesktopShell entering={signingIn && power === 'desktop'} />
+          </div>
+        )}
+        {(power === 'login' || power === 'locked' || (signingIn && power === 'desktop')) && (
+          <div className="login-layer" data-leaving={power === 'desktop'}>
+            <LoginScreen mode={power === 'locked' || last.current === 'locked' ? 'locked' : 'login'} />
           </div>
         )}
       </div>
       <PowerOverlay />
       <DisplayFilters />
+      <IconFilters />
     </div>
   );
 }

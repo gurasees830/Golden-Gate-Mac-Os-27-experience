@@ -6,7 +6,7 @@ import { useFs, readText, DOCUMENTS } from '../../stores/fs';
 import { useWindows } from '../../stores/windows';
 import { useApps } from '../../stores/apps';
 import { SaveSheet, OpenSheet, ConfirmSheet } from '../../components/FileDialogs';
-import { isTextMime } from '../../lib/format';
+import { isTextMime, plural } from '../../lib/format';
 import { saveToHost } from '../../lib/download';
 import { replaceInTextarea } from '../../lib/textReplace';
 import { openApp } from '../../shell/actions';
@@ -119,7 +119,8 @@ export default function TextEdit({ win }: AppProps) {
 
   return (
     <div className="flex flex-col h-full relative app-surface">
-      <TitleBar className="chrome hairline-b" height={52}>
+      <TitleBar className="chrome hairline-b" height={52} showTitle={false}>
+        <div className="titlebar-title pl-2 min-w-0">{win.title}</div>
         <div className="ml-auto flex items-center gap-2" data-no-drag>
           <Popup value={font} onChange={setFont} options={FONTS} ariaLabel="Font" style={{ width: 140 }} />
           <div className="tb-group">
@@ -142,6 +143,7 @@ export default function TextEdit({ win }: AppProps) {
       ) : (
         <textarea
           ref={ta}
+          data-first
           aria-label="Document"
           className="flex-1 w-full resize-none border-0 outline-none px-10 py-6 scroll selectable"
           style={{ fontFamily: font, fontSize: size, fontWeight: bold ? 700 : 400, textAlign: align, whiteSpace: wrap ? 'pre-wrap' : 'pre', background: 'var(--bg)', color: 'var(--text)', lineHeight: 1.5 }}
@@ -164,8 +166,8 @@ export default function TextEdit({ win }: AppProps) {
         />
       )}
       <div className="h-[22px] hairline-t flex items-center px-3 text-[11px] muted gap-4">
-        <span>{words.toLocaleString()} words</span>
-        <span>{text.length.toLocaleString()} characters</span>
+        <span>{plural(words, 'word')}</span>
+        <span>{plural(text.length, 'character')}</span>
         <span className="ml-auto">{node ? (dirty ? 'Edited' : 'Saved') : 'Not saved'}</span>
       </div>
       {(sheet === 'save' || sheet === 'saveas') && (

@@ -13,6 +13,7 @@ import { renderDemoTrack } from '../../lib/demoAudio';
 import { moveToTrash, openApp } from '../../shell/actions';
 import { pt } from '../../lib/screen';
 import { useWindows } from '../../stores/windows';
+import { plural } from '../../lib/format';
 
 interface MusicMeta {
   playlists: { id: string; name: string; items: string[] }[];
@@ -223,7 +224,7 @@ export default function Music({ win }: AppProps) {
             <Row key={n.id} n={n} i={i} active={current?.id === n.id} playing={media.playing} onPlay={() => play(i)} onContext={(e) => ctx(e, n)} />
           ))}
         </div>
-        <div className="h-[22px] hairline-t text-[11px] muted flex items-center justify-center">{list.length} songs · playback uses your browser’s audio</div>
+        <div className="h-[22px] hairline-t text-[11px] muted flex items-center justify-center">{plural(list.length, 'song')} · playback uses your browser’s audio</div>
       </div>
     </div>
   );

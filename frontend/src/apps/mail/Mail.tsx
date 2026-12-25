@@ -7,7 +7,7 @@ import { useSettings } from '../../stores/settings';
 import { SearchField, EmptyState, Avatar } from '../../components/ui';
 import { uid } from '../../lib/persist';
 import { notify } from '../../stores/notifications';
-import { relativeDay } from '../../lib/format';
+import { relativeDay, plural } from '../../lib/format';
 import { pt } from '../../lib/screen';
 import { useSystem } from '../../stores/system';
 
@@ -76,7 +76,7 @@ export default function Mail({ win }: AppProps) {
   useMenus(
     [
       { title: 'File', items: [{ label: 'New Message', shortcut: 'mod+n', action: () => newMessage() }] },
-      { title: 'Edit', items: [{ label: 'Find', shortcut: 'mod+f', action: () => searchRef.current?.focus() }] },
+      { title: 'Edit', extend: true, items: [{ label: 'Find', shortcut: 'mod+f', action: () => searchRef.current?.focus() }] },
       { title: 'Message', items: [{ label: 'Reply', shortcut: 'mod+r', disabled: !msg, action: () => reply() }, { label: 'Forward', shortcut: 'mod+shift+f', disabled: !msg, action: () => reply(true) }, { separator: true }, { label: msg?.read ? 'Mark as Unread' : 'Mark as Read', shortcut: 'mod+shift+u', disabled: !msg, action: () => msg && upsert({ ...msg, read: !msg.read }) }, { label: msg?.flagged ? 'Unflag' : 'Flag', shortcut: 'mod+shift+l', disabled: !msg, action: () => msg && upsert({ ...msg, flagged: !msg.flagged }) }, { label: 'Archive', shortcut: 'mod+ctrl+a', disabled: !msg, action: () => msg && (upsert({ ...msg, mailbox: 'archive' }), setSel(null)) }, { label: 'Move to Junk', disabled: !msg, action: () => msg && (upsert({ ...msg, mailbox: 'junk' }), setSel(null)) }, { label: 'Delete', shortcut: 'mod+backspace', disabled: !msg, action: () => del() }] },
       { title: 'Mailbox', items: [{ label: 'Erase Deleted Items…', action: () => set({ messages: messages.filter((m) => m.mailbox !== 'trash') }) }] },
     ],
@@ -106,7 +106,7 @@ export default function Mail({ win }: AppProps) {
         <TitleBar lights={false} showTitle={false} className="hairline-b !px-3 !gap-2">
           <div className="min-w-0 flex-1">
             <div className="font-bold text-[13px]">{BOXES.find((b) => b.id === box)?.label}</div>
-            <div className="text-[11px] muted">{list.length} messages{box === 'inbox' && count('inbox') ? `, ${count('inbox')} unread` : ''}</div>
+            <div className="text-[11px] muted">{plural(list.length, 'message')}{box === 'inbox' && count('inbox') ? `, ${count('inbox')} unread` : ''}</div>
           </div>
           <button className="tb-btn" data-no-drag aria-label="New message" onClick={() => newMessage()}><SquarePen size={16} /></button>
         </TitleBar>

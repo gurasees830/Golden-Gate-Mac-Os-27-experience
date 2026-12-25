@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { gsap } from 'gsap';
 import { useWindows } from '../stores/windows';
 import { create } from 'zustand';
 import { useSettings, resolvedTheme } from '../stores/settings';
 import { fileUrl, useFs } from '../stores/fs';
 import { useClock } from '../lib/clock';
+import { hasLiveFog, paintFog, wakeFog, type FogPainter } from '../lib/fog';
+import { useSystem } from '../stores/system';
+import { useBattery } from '../lib/battery';
 
 export interface WallpaperDef {
   id: string;
@@ -39,7 +41,7 @@ export function fullUrl(file: string) {
 export const useWallpaperInfo = create<{ dark: boolean; url: string | null }>(() => ({ dark: true, url: null }));
 
 /** Resolve the current wallpaper to a concrete image URL or colour. */
-export function useResolvedWallpaper(): { url: string | null; color: string | null; isBridge: boolean } {
+export function useResolvedWallpaper(): { url: string | null; color: string | null } {
   const id = useSettings((s) => s.wallpaper.id);
   const appearance = useSettings((s) => s.appearance);
   const now = useClock(60000);
@@ -55,10 +57,10 @@ export function useResolvedWallpaper(): { url: string | null; color: string | nu
     };
   }, [id, nodes]);
 
-  if (id.startsWith('color:')) return { url: null, color: id.slice(6), isBridge: false };
-  if (id.startsWith('custom:')) return { url: custom, color: custom ? null : '#1c1c1e', isBridge: false };
+  if (id.startsWith('color:')) return { url: null, color: id.slice(6) };
+  if (id.startsWith('custom:')) return { url: custom, color: custom ? null : '#1c1c1e' };
   const def = WALLPAPERS.find((w) => w.id === id) ?? WALLPAPERS[0];
-  if (def.file) return { url: fullUrl(def.file), color: null, isBridge: def.file.startsWith('gg') };
+  if (def.file) return { url: fullUrl(def.file), color: null };
   const d = def.dynamic!;
   let file: string;
   if (appearance === 'auto' && d.golden) {
@@ -67,7 +69,7 @@ export function useResolvedWallpaper(): { url: string | null; color: string | nu
   } else {
     file = resolvedTheme(appearance) === 'dark' ? d.dark : d.light;
   }
-  return { url: fullUrl(file), color: null, isBridge: file.startsWith('gg') };
+  return { url: fullUrl(file), color: null };
 }
 
 function measureLuma(url: string): Promise<number> {
@@ -102,31 +104,59 @@ function hexLuma(hex: string) {
 }
 
 /**
- * Drifting fog over the bridge wallpaper. It is a plain transform tween on its own layer (no blend
- * mode, no filter) and it rests whenever a window is open, because moving pixels under the
- * glass surfaces would force them to re-blur every frame.
+ * The fog in the bridge wallpaper drifts, as the moving wallpapers do on a Mac: always on the lock
+ * screen, and on the desktop until a window opens, when the wind dies down. (Moving pixels under the
+ * glass surfaces would make them blur again on every frame.) On battery it settles after a while.
  */
-function Fog() {
-  const ref = useRef<HTMLDivElement>(null);
-  const busy = useWindows((s) => s.windows.some((w) => !w.minimized && !w.hidden));
-  const tween = useRef<gsap.core.Tween | null>(null);
+function LiveFog({ file, desktop }: { file: string; desktop: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const painter = useRef<FogPainter | null>(null);
+  const [ready, setReady] = useState(false);
+  const windows = useWindows((s) => s.windows.some((w) => !w.minimized && !w.hidden));
+  const away = useSystem((s) => s.power !== 'desktop');
+  const battery = useBattery();
+  const saving = desktop && battery.supported && !battery.charging;
+  const [settled, setSettled] = useState(false);
   useEffect(() => {
-    tween.current = gsap.fromTo(ref.current, { xPercent: -4 }, { xPercent: 4, duration: 38, ease: 'sine.inOut', yoyo: true, repeat: -1, force3D: true, paused: true });
+    setSettled(false);
+    if (!saving || windows || away) return;
+    const t = setTimeout(() => setSettled(true), 20_000);
+    return () => clearTimeout(t);
+  }, [saving, windows, away]);
+  const playing = desktop ? !windows && !away && !settled : true;
+  const now = useRef(playing);
+  useEffect(() => {
+    now.current = playing;
+    if (!painter.current) return;
+    painter.current.playing = playing;
+    wakeFog();
+  }, [playing]);
+  useEffect(() => {
+    let off = false;
+    // let the desktop appear first
+    const wait = setTimeout(() => {
+      void paintFog(canvas.current!, file).then((p) => {
+        if (off || !p) return p?.dispose();
+        painter.current = p;
+        p.playing = now.current;
+        p.wind = desktop ? 1 : 1.7;
+        setReady(true);
+        wakeFog();
+      });
+    }, 500);
     return () => {
-      tween.current?.kill();
+      off = true;
+      clearTimeout(wait);
+      painter.current?.dispose();
+      painter.current = null;
     };
-  }, []);
-  useEffect(() => {
-    if (busy) tween.current?.pause();
-    else tween.current?.play();
-  }, [busy]);
-  return (
-    <div ref={ref} className="absolute inset-x-[-10%] bottom-[8%] h-[38%] pointer-events-none" style={{ opacity: 0.32, willChange: 'transform', background: 'radial-gradient(ellipse 40% 30% at 30% 60%, rgba(255,245,235,.55), transparent 70%), radial-gradient(ellipse 35% 25% at 70% 55%, rgba(255,245,235,.45), transparent 70%), radial-gradient(ellipse 50% 22% at 50% 80%, rgba(255,250,245,.4), transparent 70%)' }} />
-  );
+  }, [file, desktop]);
+  return <canvas ref={canvas} data-live-fog={ready ? 'on' : 'off'} className="absolute inset-0 w-full h-full pointer-events-none" style={{ opacity: ready ? 1 : 0, transition: 'opacity 1.4s' }} />;
 }
 
-export function Wallpaper({ blur = 0, dim = 0 }: { blur?: number; dim?: number }) {
-  const { url, color, isBridge } = useResolvedWallpaper();
+/** Without `blur` this is the plain desktop picture; with it (even 0) blur changes are animated. */
+export function Wallpaper({ blur, dim = 0 }: { blur?: number; dim?: number }) {
+  const { url, color } = useResolvedWallpaper();
   const fit = useSettings((s) => s.wallpaper.fit);
   const animated = useSettings((s) => s.wallpaper.animated && !s.accessibility.reduceMotion && !s.battery.lowPower);
   const [shown, setShown] = useState<string | null>(url);
@@ -155,6 +185,9 @@ export function Wallpaper({ blur = 0, dim = 0 }: { blur?: number; dim?: number }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, color]);
 
+  const file = shown?.match(/wallpapers\/([\w-]+)\.jpg$/)?.[1] ?? '';
+  const live = animated && !blur && fit === 'fill' && hasLiveFog(file) ? file : null;
+
   const size = fit === 'fill' ? 'cover' : fit === 'fit' ? 'contain' : 'auto';
   const layer = (u: string, extra: React.CSSProperties = {}) => (
     <div
@@ -164,8 +197,9 @@ export function Wallpaper({ blur = 0, dim = 0 }: { blur?: number; dim?: number }
         backgroundSize: size,
         backgroundPosition: 'center',
         backgroundRepeat: 'no-repeat',
-        filter: blur ? `blur(${blur}px)` : undefined,
+        filter: blur === undefined ? undefined : `blur(${blur}px)`,
         transform: blur ? 'scale(1.06)' : undefined,
+        transition: blur === undefined ? undefined : 'filter .5s, transform .6s var(--ease-out)',
         ...extra,
       }}
     />
@@ -174,8 +208,8 @@ export function Wallpaper({ blur = 0, dim = 0 }: { blur?: number; dim?: number }
     <div className="absolute inset-0 overflow-hidden" style={{ background: color ?? '#111' }} aria-hidden="true">
       {prev && layer(prev)}
       {shown && layer(shown, { animation: prev ? 'gg-fade-in .8s ease-out' : undefined })}
-      {isBridge && animated && !blur && <Fog />}
-      {dim > 0 && <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${dim})` }} />}
+      {live && <LiveFog key={live} file={live} desktop={blur === undefined} />}
+      {blur !== undefined && <div className="absolute inset-0 bg-black transition-opacity duration-500" style={{ opacity: dim }} />}
     </div>
   );
 }

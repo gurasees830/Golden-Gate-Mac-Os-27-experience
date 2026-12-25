@@ -75,7 +75,7 @@ const useMapsData = create<MapsData>()(
 );
 registerHydration(useMapsData);
 
-export default function Maps(_: AppProps) {
+export default function Maps({ win }: AppProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [world, setWorld] = useState<GeoPermissibleObjects[] | null>(null);
@@ -337,6 +337,13 @@ export default function Maps(_: AppProps) {
     }
     setQ('');
   };
+
+  // Opened from Siri or Visual Intelligence with a place to show
+  useEffect(() => {
+    const p = win.args?.place as Place | undefined;
+    if (p) (googleOn ? choosePlace(p, 11) : pick([p.name, p.country ?? '', p.lat, p.lon, 0]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [win.args?._nonce]);
 
   const results = useMemo(() => {
     if (!q.trim()) return [];

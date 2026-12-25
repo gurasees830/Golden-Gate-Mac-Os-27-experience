@@ -14,6 +14,7 @@ export const PANES: PaneMeta[] = [
   { id: 'battery', label: 'Battery', color: '#34c759', keywords: 'power low power mode charge', group: 1 },
   { id: 'general', label: 'General', color: '#8e8e93', keywords: 'about software update storage airdrop sharing time machine backup reset erase', group: 2 },
   { id: 'accessibility', label: 'Accessibility', color: '#007aff', keywords: 'reduce motion transparency contrast invert grayscale bold', group: 2 },
+  { id: 'siri', label: 'Siri & Intelligence', color: '#7a5cff', keywords: 'siri ai apple intelligence voice assistant model', group: 2 },
   { id: 'appearance', label: 'Appearance', color: '#1c1c1e', keywords: 'dark mode light accent color theme liquid glass transparency', group: 2 },
   { id: 'controlcenter', label: 'Control Center', color: '#8e8e93', keywords: 'menu bar items status icons', group: 2 },
   { id: 'desktop', label: 'Desktop & Dock', color: '#1c1c1e', keywords: 'dock size magnification position hot corners windows tiling stage', group: 2 },

@@ -165,10 +165,8 @@ export function GeneralPane({ nav }: PaneProps) {
   const airdrop = useSettings((s) => s.network.airdrop);
   const patch = useSettings((s) => s.patch);
   const link = (id: string, label: string) => (
-    <Row key={id} label={<span className="flex items-center gap-2"><PaneIcon id={id} size={20} /> {label}</span>} className="cursor-default">
-      <button className="btn ghost" aria-label={label} onClick={() => nav(id)}>
-        <ChevronRight size={14} />
-      </button>
+    <Row key={id} label={<span className="flex items-center gap-2"><PaneIcon id={id} size={20} /> {label}</span>} onClick={() => nav(id)}>
+      <ChevronRight size={14} className="opacity-60" />
     </Row>
   );
   return (

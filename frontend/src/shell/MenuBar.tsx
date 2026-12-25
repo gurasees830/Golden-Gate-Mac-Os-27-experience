@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Search, Volume1, Volume2, VolumeX, Bluetooth, Moon, Play, Pause, SkipForward, Lock } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Search, Volume1, Volume2, VolumeX, Bluetooth, Moon, Play, Pause, SkipForward } from 'lucide-react';
 import { useSystem } from '../stores/system';
 import { useFocusedAppId, useFocusedWindowId, useWindows } from '../stores/windows';
 import { useSettings } from '../stores/settings';
@@ -11,9 +12,13 @@ import { MenuList } from './Menu';
 import { buildMenus, systemMenu } from './appMenus';
 import { useWallpaperInfo } from './Wallpaper';
 import { Slider, Toggle } from '../components/ui';
-import { openSettings } from './actions';
+import { openSettings, toggleSpotlight } from './actions';
 import { playUi } from '../lib/sound';
 import { linkLabel, signalBars, useNetwork } from '../lib/network';
+import { LiveActivities } from './LiveActivities';
+import { SiriGlyph } from '../apps/siri/Conversation';
+import { openSiri } from './actions';
+import { keepFocus } from './keyboardFocus';
 
 function MenuTitle({ id, children, bold, onOpen }: { id: string; children: ReactNode; bold?: boolean; onOpen?: () => void }) {
   const active = useSystem((s) => s.activeMenu);
@@ -42,7 +47,7 @@ function Dropdown({ id, children, align = 'left' }: { id: string; children: Reac
   const active = useSystem((s) => s.activeMenu);
   const ref = useRef<HTMLDivElement>(null);
   const [left, setLeft] = useState<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (active !== id) return;
     const btn = document.querySelector(`[data-menu-id="${id}"]`) as HTMLElement | null;
     if (!btn) return;
@@ -59,9 +64,13 @@ function Dropdown({ id, children, align = 'left' }: { id: string; children: Reac
   }, [active, id, align]);
   if (active !== id) return null;
   return (
-    <div ref={ref} className="absolute top-[28px] z-[9100]" style={{ left: left ?? -9999, color: 'var(--text)' }} onPointerDown={(e) => e.stopPropagation()}>
-      {children}
-    </div>
+    // rendered outside the bar, so the menu's glass sees the whole desktop behind it
+    createPortal(
+      <div ref={ref} className="absolute top-[28px] z-[9100]" style={{ left: left ?? 0, visibility: left == null ? 'hidden' : 'visible', color: 'var(--text)' }} onPointerDown={(e) => e.stopPropagation()}>
+        {children}
+      </div>,
+      document.getElementById('overlay-root') ?? document.body,
+    )
   );
 }
 
@@ -98,6 +107,7 @@ export function MenuBar({ hidden }: { hidden?: boolean }) {
   const showBg = useSettings((s) => s.menubar.showBackground);
   const theme = useSettings((s) => s.appearance);
   const items = useSettings((s) => s.menubar.items);
+  const siriOn = useSettings((s) => s.siri.enabled);
   const net = useSettings((s) => s.network);
   const realNet = useNetwork();
   const sound = useSettings((s) => s.sound);
@@ -123,6 +133,14 @@ export function MenuBar({ hidden }: { hidden?: boolean }) {
     };
   }, []);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sysItems = useMemo(() => systemMenu(), [activeMenu]);
+  const side = (dir: 1 | -1) => {
+    const ids = ['system', ...menus.map((_, i) => `app:${i}`)];
+    const at = ids.indexOf(useSystem.getState().activeMenu ?? '');
+    set({ activeMenu: ids[(at + dir + ids.length) % ids.length] });
+  };
+
   const lightText = showBg ? false : dark;
   const fg = showBg ? 'var(--text)' : lightText ? '#fff' : 'rgba(0,0,0,.85)';
   const VolIcon = sound.muted || sound.volume === 0 ? VolumeX : sound.volume < 0.5 ? Volume1 : Volume2;
@@ -133,6 +151,7 @@ export function MenuBar({ hidden }: { hidden?: boolean }) {
     <div
       role="menubar"
       aria-label="Menu bar"
+      onMouseDown={keepFocus}
       className="menubar absolute top-0 inset-x-0 z-[9000] flex items-center text-[13px] select-none"
       onPointerEnter={() => setHovering(true)}
       onPointerLeave={() => setHovering(false)}
@@ -156,7 +175,7 @@ export function MenuBar({ hidden }: { hidden?: boolean }) {
           <SystemMark size={16} />
         </MenuTitle>
         <Dropdown id="system">
-          <MenuList items={systemMenu()} onDone={() => set({ activeMenu: null })} />
+          <MenuList items={sysItems} onDone={() => set({ activeMenu: null })} onSide={side} />
         </Dropdown>
         {menus.map((m, i) => (
           <div key={`${m.title}${i}`}>
@@ -164,14 +183,15 @@ export function MenuBar({ hidden }: { hidden?: boolean }) {
               {m.title}
             </MenuTitle>
             <Dropdown id={`app:${i}`}>
-              <MenuList items={m.items} onDone={() => set({ activeMenu: null })} />
+              <MenuList items={m.items} onDone={() => set({ activeMenu: null })} onSide={side} />
             </Dropdown>
           </div>
         ))}
       </div>
 
       <div className="ml-auto flex items-center gap-[1px] flex-none">
-        {items.nowPlaying && media.source && (
+        <LiveActivities />
+        {items.nowPlaying && !items.liveActivities && media.source && (
           <div>
             <MenuTitle id="status:np">{media.playing ? <Play size={14} fill="currentColor" /> : <Pause size={14} fill="currentColor" />}</MenuTitle>
             <Dropdown id="status:np" align="right">
@@ -315,10 +335,23 @@ export function MenuBar({ hidden }: { hidden?: boolean }) {
             className="h-[22px] px-[8px] rounded-[6px] border-0 bg-transparent flex items-center"
             onPointerDown={(e) => {
               e.stopPropagation();
-              set({ spotlight: !useSystem.getState().spotlight, activeMenu: null, controlCenter: false, launchpad: false });
+              toggleSpotlight();
             }}
           >
             <Search size={15} strokeWidth={2.2} />
+          </button>
+        )}
+        {items.siri && siriOn && (
+          <button
+            aria-label="Siri"
+            className="h-[22px] px-[7px] rounded-[6px] border-0 bg-transparent flex items-center"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              if (useSystem.getState().spotlight) set({ spotlight: false });
+              else openSiri();
+            }}
+          >
+            <SiriGlyph size={16} />
           </button>
         )}
         <button

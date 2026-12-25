@@ -106,9 +106,21 @@ export function EmptyState({ icon, title, subtitle, action }: { icon?: ReactNode
 }
 
 /** Form row used by System Settings and app preference panes. */
-export function Row({ label, sub, children, className = '' }: { label: ReactNode; sub?: ReactNode; children?: ReactNode; className?: string }) {
+export function Row({ label, sub, children, className = '', onClick }: { label: ReactNode; sub?: ReactNode; children?: ReactNode; className?: string; /** Makes the whole row a button. */ onClick?: () => void }) {
   return (
-    <div className={`flex items-center gap-4 min-h-[38px] px-3 py-[7px] ${className}`}>
+    <div
+      className={`flex items-center gap-4 min-h-[38px] px-3 py-[7px] ${onClick ? 'row-link' : ''} ${className}`}
+      {...(onClick && {
+        role: 'button',
+        tabIndex: 0,
+        onClick,
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          onClick();
+        },
+      })}
+    >
       <div className="flex-1 min-w-0">
         <div className="text-[13px]">{label}</div>
         {sub && <div className="text-[11.5px] muted mt-[1px]">{sub}</div>}

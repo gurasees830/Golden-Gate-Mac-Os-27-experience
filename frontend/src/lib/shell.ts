@@ -22,6 +22,15 @@ export interface ShellIO {
   exit: () => void;
   open: (nodeId: string, appId?: string) => void;
   openApp: (appId: string) => void;
+  /** Set by a command that keeps something running; called when the window closes. */
+  cleanup?: () => void;
+  /** Present in a terminal window, where programs can print as they go and ask for input. */
+  tty?: {
+    write: (text: string) => void;
+    readLine: (prompt: string, complete?: (text: string) => Promise<[string[], number]>) => Promise<string | null>;
+    /** Runs when the person presses Ctrl+C while a program is running. */
+    onInterrupt: (fn: (() => void) | null) => void;
+  };
 }
 
 const C = {
@@ -79,11 +88,11 @@ export function tokenize(line: string): string[] {
   return out;
 }
 
-function nodes() {
+export function nodes() {
   return useFs.getState().nodes;
 }
 
-function resolve(st: ShellState, p: string) {
+export function resolve(st: ShellState, p: string) {
   return resolvePath(nodes(), p, st.cwd);
 }
 
@@ -122,8 +131,12 @@ const HELP = `Golden Gate Terminal — commands operate on the simulator's virtu
   date  cal  uptime  whoami  hostname  uname [-a]  sw_vers  systeminfo
   history  clear  say text  env  export K=V  which cmd  exit
 
-Pipes (|) and redirection (> >>) are supported. This is not a real Unix shell
-and cannot run commands on your computer.`;
+  python [file.py]     real Python 3 with your files; no file opens a prompt
+  python -c "code"     run a line of Python   pip install name  add a package
+  node [file.js]       run JavaScript in a sandbox (or node -e "code")
+
+Pipes (|) and redirection (> >>) are supported. Python and JavaScript run inside
+your browser. This is not a real Unix shell and cannot run commands on your computer.`;
 
 export async function runLine(line: string, st: ShellState, io: ShellIO): Promise<string> {
   const trimmed = line.trim();
@@ -488,6 +501,14 @@ async function exec(argv: string[], st: ShellState, io: ShellIO, stdin: string |
       ];
       return info.map((l, i) => `${C.orange(art[i] ?? '              ')}  ${l}`).join('\n');
     }
+    case 'python':
+    case 'python3':
+      return (await import('./python/terminal')).pythonCommand(rest, st, io, stdin);
+    case 'pip':
+    case 'pip3':
+      return (await import('./python/terminal')).pipCommand(rest, io);
+    case 'node':
+      return (await import('./node')).nodeCommand(rest, st, io, stdin);
     case 'sudo':
       return C.err('sudo: this simulator has no superuser. Nothing on your computer can be changed from here.');
     case 'curl':
@@ -496,9 +517,6 @@ async function exec(argv: string[], st: ShellState, io: ShellIO, stdin: string |
     case 'ssh':
     case 'git':
     case 'npm':
-    case 'python':
-    case 'python3':
-    case 'node':
     case 'java':
     case 'brew':
       return C.err(`zsh: ${cmd}: not available in the Golden Gate simulator (no real shell or network access)`);
@@ -525,7 +543,7 @@ function longLine(n: { kind: string; name: string; size: number; modifiedAt: num
   return `${n.kind === 'folder' ? 'drwxr-xr-x' : '-rw-r--r--'}  1 ${acct}  staff  ${String(size).padStart(8)} ${date} ${n.kind === 'folder' ? C.dir(n.name) : n.name}`;
 }
 
-export const COMMANDS = ['help', 'man', 'clear', 'exit', 'echo', 'pwd', 'whoami', 'hostname', 'date', 'uname', 'sw_vers', 'uptime', 'history', 'env', 'export', 'which', 'cd', 'ls', 'mkdir', 'touch', 'cat', 'head', 'tail', 'wc', 'grep', 'rm', 'rmdir', 'mv', 'cp', 'open', 'apps', 'ps', 'top', 'kill', 'tree', 'find', 'du', 'df', 'cal', 'say', 'systeminfo', 'neofetch'];
+export const COMMANDS = ['help', 'man', 'clear', 'exit', 'echo', 'pwd', 'whoami', 'hostname', 'date', 'uname', 'sw_vers', 'uptime', 'history', 'env', 'export', 'which', 'cd', 'ls', 'mkdir', 'touch', 'cat', 'head', 'tail', 'wc', 'grep', 'rm', 'rmdir', 'mv', 'cp', 'open', 'apps', 'ps', 'top', 'kill', 'tree', 'find', 'du', 'df', 'cal', 'say', 'systeminfo', 'neofetch', 'python', 'python3', 'pip', 'node'];
 
 export function complete(line: string, st: ShellState): { line: string; options: string[] } {
   const toks = tokenize(line);

@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Info, X } from 'lucide-react';
 import { useSystem } from '../stores/system';
-import { useFs, readText, fileUrl } from '../stores/fs';
+import { useFs } from '../stores/fs';
 import { useSettings } from '../stores/settings';
 import { FloatingMenu, formatShortcut } from './Menu';
 import { AppIcon } from '../icons/AppIcon';
 import { FileIcon } from '../icons/FileIcon';
 import { dndState } from '../lib/dnd';
-import { formatBytes, kindOf, isTextMime } from '../lib/format';
-import { openFile } from './actions';
 import type { DialogSpec } from '../types';
 
 export function ContextMenuLayer() {
@@ -21,19 +19,23 @@ export function ContextMenuLayer() {
       window.addEventListener('pointerdown', close);
       window.addEventListener('blur', close);
     }, 0);
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
-    window.addEventListener('keydown', key);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close();
+    };
+    window.addEventListener('keydown', key, true);
     return () => {
       clearTimeout(t);
       window.removeEventListener('pointerdown', close);
       window.removeEventListener('blur', close);
-      window.removeEventListener('keydown', key);
+      window.removeEventListener('keydown', key, true);
     };
   }, [cm, set]);
   if (!cm) return null;
   return (
     <div onPointerDown={(e) => e.stopPropagation()}>
-      <FloatingMenu x={cm.x} y={cm.y} items={cm.items} anchor={cm.anchor} onDone={() => set({ contextMenu: null })} />
+      <FloatingMenu x={cm.x} y={cm.y} items={cm.items} anchor={cm.anchor} width={cm.width} start={cm.start} onDone={() => set({ contextMenu: null })} />
     </div>
   );
 }
@@ -96,7 +98,7 @@ function DialogView({ d, inSheet }: { d: DialogSpec; inSheet?: boolean }) {
         {d.buttons.map((b) => (
           <button
             key={b.value}
-            className={`btn lg flex-1 ${b.primary ? 'primary' : ''}`}
+            className={`btn big flex-1 ${b.primary ? 'primary' : ''}`}
             style={b.danger && !b.primary ? { color: '#ff3b30' } : b.danger && b.primary ? { background: '#ff3b30' } : undefined}
             onClick={() => d.resolve({ value: b.value, input, checked })}
           >
@@ -120,7 +122,7 @@ export function DialogLayer() {
 }
 
 export function Toast() {
-  const toast = useSystem((s) => s.toast);
+  const toast = useSystem((s) => (s.mission ? null : s.toast));
   if (!toast) return null;
   return (
     <div className="absolute left-1/2 top-[44px] -translate-x-1/2 z-[9850] glass-strong rounded-[14px] px-4 py-2 text-[12.5px] anim-pop max-w-[460px] text-center" style={{ color: 'var(--text)' }} key={toast.id} role="status">
@@ -144,76 +146,15 @@ export function DndGhost() {
   );
 }
 
-export function QuickLook() {
-  const id = useSystem((s) => s.quickLook);
-  const node = useFs((s) => (id ? s.nodes[id] : undefined));
-  const set = useSystem((s) => s.set);
-  const [text, setText] = useState<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    setText(null);
-    setUrl(null);
-    if (!node || node.kind !== 'file') return;
-    if (isTextMime(node.mime)) void readText(node.id).then((t) => setText(t.slice(0, 20000)));
-    else void fileUrl(node.id).then(setUrl);
-  }, [node]);
-  useEffect(() => {
-    if (!id) return;
-    const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || (e.key === ' ' && !(e.target as HTMLElement).closest('input,textarea'))) {
-        e.preventDefault();
-        set({ quickLook: null });
-      }
-    };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [id, set]);
-  if (!node) return null;
-  return (
-    <div className="absolute inset-0 z-[9300] grid place-items-center" onPointerDown={() => set({ quickLook: null })}>
-      <div className="w-[min(760px,80vw)] h-[min(560px,75vh)] rounded-[18px] overflow-hidden flex flex-col glass-strong liquid anim-pop" onPointerDown={(e) => e.stopPropagation()} style={{ color: 'var(--text)' }}>
-        <div className="h-[40px] flex items-center px-3 gap-2 hairline-b">
-          <button className="tb-btn" onClick={() => set({ quickLook: null })} aria-label="Close Quick Look">
-            <X size={15} />
-          </button>
-          <div className="flex-1 text-center font-semibold truncate">{node.name}</div>
-          <button className="btn" onClick={() => { set({ quickLook: null }); openFile(node.id); }}>
-            Open
-          </button>
-        </div>
-        <div className="flex-1 min-h-0 grid place-items-center overflow-hidden" style={{ background: 'var(--bg)' }}>
-          {node.kind === 'folder' ? (
-            <div className="flex flex-col items-center gap-2">
-              <FileIcon node={node} size={128} />
-              <div className="muted">Folder</div>
-            </div>
-          ) : text != null ? (
-            <pre className="w-full h-full overflow-auto p-5 text-[12.5px] selectable whitespace-pre-wrap scroll" style={{ fontFamily: node.mime === 'text/plain' ? 'var(--font)' : 'var(--mono)' }}>
-              {text}
-            </pre>
-          ) : url && node.mime.startsWith('image/') ? (
-            <img src={url} alt={node.name} className="max-w-full max-h-full object-contain" />
-          ) : url && node.mime.startsWith('audio/') ? (
-            <audio src={url} controls autoPlay={false} />
-          ) : url && node.mime.startsWith('video/') ? (
-            <video src={url} controls className="max-w-full max-h-full" />
-          ) : (
-            <div className="flex flex-col items-center gap-2">
-              <FileIcon node={node} size={128} />
-              <div className="font-semibold">{node.name}</div>
-              <div className="muted">
-                {kindOf(node.mime, node.name)} · {formatBytes(node.size)}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const SHORTCUTS: [string, string, string?][] = [
-  ['mod+space', 'Open Spotlight', 'Ctrl+K also works'],
+  ['mod+space', 'Search or ask Siri', 'Ctrl+K also works'],
+  ['f3', 'Mission Control', 'or Ctrl+↑'],
+  ['ctrl+arrowdown', 'Show all windows of the active app'],
+  ['ctrl+arrowleft', 'Move one desktop to the left', 'or swipe sideways with two fingers on the desktop'],
+  ['ctrl+arrowright', 'Move one desktop to the right'],
+  ['mod+f3', 'Show Desktop', 'or click the wallpaper'],
+  ['mod+shift+6', 'Visual Intelligence: select part of the screen to read, translate or ask about'],
+  ['mod+alt+d', 'Hide or show the Dock'],
   ['mod+q', 'Quit the active app', 'Alt+Q if your browser takes the key'],
   ['mod+w', 'Close the active window', 'Alt+W (browsers reserve Ctrl+W)'],
   ['mod+m', 'Minimize the active window'],
@@ -234,6 +175,7 @@ const SHORTCUTS: [string, string, string?][] = [
   ['ctrl+alt+arrowright', 'Tile window right'],
   ['ctrl+alt+enter', 'Fill the screen'],
   ['f4', 'Launchpad'],
+  ['space', 'Quick Look the selected file'],
   ['mod+/', 'This shortcut list'],
   ['escape', 'Close menus, Spotlight, Launchpad, dialogs'],
 ];

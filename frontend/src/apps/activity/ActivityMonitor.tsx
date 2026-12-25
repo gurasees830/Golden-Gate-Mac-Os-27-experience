@@ -107,8 +107,8 @@ export default function ActivityMonitor(_: AppProps) {
       const dom = wins.reduce((n, w) => n + (document.querySelector(`[data-window-id="${w.id}"]`)?.getElementsByTagName('*').length ?? 0), 0);
       return { id: a, name: getApp(a)?.name ?? a, windows: wins.length, dom, uptime: Date.now() - Math.min(...wins.map((w) => w.createdAt)), user: true };
     }),
-    { id: 'windowserver', name: 'Desktop Shell', windows: 0, dom: document.querySelector('.menubar')?.parentElement?.children.length ?? 0, uptime: Date.now() - created.current + performance.now(), user: false },
-    { id: 'dock', name: 'Dock', windows: 0, dom: document.querySelectorAll('.dock-ico').length * 8, uptime: performance.now(), user: false },
+    { id: 'windowserver', name: 'Desktop Shell', windows: 0, dom: document.querySelectorAll('.menubar *, .desk-layer *').length, uptime: Date.now() - created.current + performance.now(), user: false },
+    { id: 'dock', name: 'Dock', windows: 0, dom: document.querySelectorAll('.dock *').length, uptime: performance.now(), user: false },
   ].filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
 
   const quit = async () => {

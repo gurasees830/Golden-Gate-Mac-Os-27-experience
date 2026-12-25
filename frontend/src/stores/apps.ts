@@ -6,7 +6,7 @@ import type { AppId } from '../types';
 import { notify } from './notifications';
 
 export const DEFAULT_DOCK: AppId[] = [
-  'finder', 'launchpad', 'safari', 'messages', 'mail', 'maps', 'photos', 'facetime', 'calendar', 'contacts', 'reminders', 'notes', 'music', 'appstore', 'settings', 'terminal', 'code',
+  'finder', 'launchpad', 'siri', 'safari', 'messages', 'mail', 'maps', 'photos', 'facetime', 'calendar', 'contacts', 'reminders', 'notes', 'music', 'appstore', 'settings', 'terminal', 'code',
 ];
 
 export interface InstallJob {

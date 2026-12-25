@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { LayoutGrid, ChevronLeft, ChevronRight, RotateCw, Plus, X, Share, PanelLeft, Star, BookOpen, History as HistoryIcon, Shield, ExternalLink, Download, Lock, Globe } from 'lucide-react';
 import type { AppProps } from '../../types';
 import { TitleBar, useMenus, useWindow, useWindowTitle } from '../../shell/windowContext';
+import { SiriGlyph } from '../siri/Conversation';
 import { useFocusedWindowId } from '../../stores/windows';
 import { idb, registerHydration, uid } from '../../lib/persist';
 import { isFramed } from '../../lib/env';
@@ -13,7 +14,8 @@ import { useFs, DOWNLOADS } from '../../stores/fs';
 import { useSystem } from '../../stores/system';
 import { copyText } from '../../lib/download';
 import { HelpPage } from './HelpPage';
-import { openApp } from '../../shell/actions';
+import { openApp, openSiri } from '../../shell/actions';
+import { pt } from '../../lib/screen';
 import { GOOGLE_URL, SEARCH_URL, searchQuery, searchWikipedia, siteFromText, isYoutubeHome, knownToBlockFraming, youtubeId, youtubeQuery, type WikiResult } from './web';
 import { YouTubeHome, YouTubeWatch } from './YouTube';
 
@@ -130,7 +132,38 @@ export default function Safari({ win }: AppProps) {
   const tab = tabs.find((t) => t.id === active) ?? tabs[0];
   const url = tab.history[tab.index];
   const offline = useOffline();
+  const { verticalTabs: vertical, adaptiveDark } = useSettings((s) => s.safari);
+  const siriOn = useSettings((s) => s.siri.enabled);
+  const page = useRef<HTMLDivElement>(null);
+  const setVertical = (v: boolean) => useSettings.getState().patch('safari', { verticalTabs: v });
   useWindowTitle(tab.title);
+
+  /** "Ask about Page": hand Siri what this page says, when the page can be read at all. */
+  const askAboutPage = async () => {
+    const wiki = url.match(/^https:\/\/(\w+)\.(?:m\.)?wikipedia\.org\/wiki\/([^#?]+)/);
+    let text = '';
+    if (wiki) text = await wikiText(wiki[1], decodeURIComponent(wiki[2])).catch(() => '');
+    else if (url.startsWith('golden-gate://')) text = page.current?.innerText ?? '';
+    if (!text.trim()) {
+      useSystem.getState().showToast(`${displayHost(url)} doesn’t let other pages read its text. Select text there and copy it, or ask about a Wikipedia page.`);
+      return;
+    }
+    openSiri({ kind: 'text', name: tab.title, text: text.slice(0, 24000) });
+  };
+  const tabMenu = (e: React.MouseEvent, t: Tab) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const p = pt(e);
+    useSystem.getState().openContextMenu({ clientX: p.x, clientY: p.y }, [
+      { label: 'New Tab', action: () => newTab() },
+      { label: 'Duplicate Tab', action: () => newTab(t.history[t.index]) },
+      { separator: true },
+      { label: 'Close Tab', action: () => closeTab(t.id) },
+      { label: 'Close Other Tabs', disabled: tabs.length < 2, action: () => { tabs.filter((x) => x.id !== t.id).forEach(rememberClosed); setTabs([t]); setActive(t.id); } },
+      { separator: true },
+      { label: vertical ? 'Show Tabs Along the Top' : 'Show Tabs in a Vertical List', action: () => setVertical(!vertical) },
+    ]);
+  };
 
   useEffect(() => {
     const u = win.args?.url as string | undefined;
@@ -141,6 +174,10 @@ export default function Safari({ win }: AppProps) {
   useEffect(() => {
     if (!editing) setAddr(url === START ? '' : url);
   }, [url, editing]);
+  // select the address before anything can be typed over it
+  useLayoutEffect(() => {
+    if (editing) addrRef.current?.select();
+  }, [editing]);
 
   const updateTab = (id: string, fn: (t: Tab) => Tab) =>
     setTabs((ts) => {
@@ -160,11 +197,17 @@ export default function Safari({ win }: AppProps) {
     setEditing(false);
     addrRef.current?.blur();
   };
+  const typeAddress = useRef(false); // a new empty tab puts the insertion point in the address field
+  useLayoutEffect(() => {
+    if (!typeAddress.current) return;
+    typeAddress.current = false;
+    addrRef.current?.focus();
+  }, [active]);
   const newTab = (u = START) => {
     const t: Tab = { id: uid('tab'), history: [u], index: 0, title: titleFor(u), loading: false };
     setTabs((ts) => [...ts, t]);
     setActive(t.id);
-    if (u === START) setTimeout(() => addrRef.current?.focus(), 30);
+    typeAddress.current = u === START;
   };
   const rememberClosed = (t: Tab) => {
     if (t.history[t.index] !== START) setClosed((c) => [t, ...c].slice(0, 12));
@@ -253,6 +296,10 @@ export default function Safari({ win }: AppProps) {
       },
       { title: 'View', items: [
         { label: sidebar ? 'Hide Sidebar' : 'Show Sidebar', shortcut: 'mod+shift+l', action: () => setSidebar(!sidebar) },
+        { label: vertical ? 'Show Tabs Along the Top' : 'Show Vertical Tabs', shortcut: 'mod+shift+v', action: () => setVertical(!vertical) },
+        { label: 'Adaptive Dark Mode', checked: adaptiveDark, action: () => useSettings.getState().patch('safari', { adaptiveDark: !adaptiveDark }) },
+        { label: 'Ask About Page…', disabled: !siriOn, action: () => void askAboutPage() },
+        { separator: true },
         { label: overview ? 'Hide Tab Overview' : 'Show Tab Overview', shortcut: 'mod+shift+\\', action: () => setOverview(!overview) },
         { label: 'Show Next Tab', shortcut: 'ctrl+tab', disabled: tabs.length < 2, action: () => cycleTab(1) },
         { label: 'Show Previous Tab', shortcut: 'ctrl+shift+tab', disabled: tabs.length < 2, action: () => cycleTab(-1) },
@@ -275,7 +322,7 @@ export default function Safari({ win }: AppProps) {
       },
       { title: 'Bookmarks', items: [{ label: isBookmarked ? 'Remove Bookmark' : 'Add Bookmark…', shortcut: 'mod+d', action: toggleBookmark }, { label: 'Add to Reading List', shortcut: 'mod+shift+d', action: () => data.set({ readingList: [{ url, title: tab.title }, ...data.readingList.filter((r) => r.url !== url)] }) }, { label: 'Show Bookmarks', shortcut: 'mod+alt+b', action: () => navigate('golden-gate://bookmarks') }] },
     ],
-    [tabs, active, url, sidebar, overview, closed, isBookmarked, data.bookmarks.length],
+    [tabs, active, url, sidebar, overview, closed, isBookmarked, data.bookmarks.length, vertical, adaptiveDark, siriOn],
   );
 
   const external = !url.startsWith('golden-gate://');
@@ -304,15 +351,15 @@ export default function Safari({ win }: AppProps) {
             {external && !editing ? <Lock size={12} className="flex-none opacity-60" /> : <Globe size={13} className="flex-none opacity-60" />}
             <input
               ref={addrRef}
+              data-first={url === START || undefined}
               aria-label="Address and search"
               value={editing ? addr : url === START ? '' : url.startsWith('golden-gate://') ? titleFor(url) : displayHost(url)}
               placeholder="Search or enter website name"
               className="text-center focus:text-left"
-              onFocus={(e) => {
+              onFocus={() => {
                 setEditing(true);
                 setAddr(url === START ? '' : url);
                 justFocused.current = true;
-                setTimeout(() => e.target.select(), 0);
               }}
               onMouseUp={(e) => {
                 // first click selects the whole address, as in Safari
@@ -338,25 +385,44 @@ export default function Safari({ win }: AppProps) {
               <Download size={15} style={{ color: download.progress >= 1 ? '#34c759' : undefined }} />
             </button>
           )}
+          {siriOn && <button className="tb-btn" aria-label="Ask about page" title="Ask About Page" onClick={() => void askAboutPage()}><SiriGlyph size={16} /></button>}
           <button className="tb-btn" aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'} onClick={toggleBookmark}><Star size={15} fill={isBookmarked ? 'currentColor' : 'none'} /></button>
           <button className="tb-btn" aria-label="Share" onClick={() => void copyText(url, 'Link copied.')}><Share size={15} /></button>
           <button className={`tb-btn ${overview ? 'active' : ''}`} aria-label="Show tab overview" onClick={() => setOverview(!overview)}><LayoutGrid size={15} /></button>
           <button className="tb-btn" aria-label="New tab" onClick={() => newTab()}><Plus size={17} /></button>
         </div>
       </TitleBar>
-      {tabs.length > 1 && (
-        <div className="flex gap-1 px-2 pb-[6px] chrome hairline-b">
+      {tabs.length > 1 && !vertical ? (
+        <div className="saf-tabs chrome hairline-b">
           {tabs.map((t) => (
-            <div key={t.id} className="group flex-1 min-w-0 max-w-[260px] h-[28px] rounded-[8px] flex items-center gap-2 px-2 text-[12px]" style={{ background: t.id === active ? 'var(--bg)' : 'var(--hover)', boxShadow: t.id === active ? '0 0 0 .5px var(--separator), 0 1px 2px rgba(0,0,0,.08)' : undefined }} onClick={() => setActive(t.id)}>
-              <button className="border-0 bg-transparent p-0 opacity-0 group-hover:opacity-70" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}><X size={12} /></button>
+            <div key={t.id} className="saf-tab group" data-on={t.id === active} onClick={() => setActive(t.id)} onAuxClick={(e) => e.button === 1 && closeTab(t.id)} onContextMenu={(e) => tabMenu(e, t)}>
+              <button className="saf-close" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}><X size={12} /></button>
               <Favicon url={t.history[t.index]} size={14} />
-              <span className="truncate flex-1 text-center">{t.title}</span>
+              <span className="truncate">{t.title}</span>
             </div>
           ))}
         </div>
+      ) : (
+        <div className="hairline-b" />
       )}
-      {tabs.length === 1 && <div className="hairline-b" />}
       <div className="flex-1 min-h-0 flex">
+        {vertical && (
+          <div className="saf-vtabs sidebar hairline-r">
+            <div className="flex items-center justify-between px-2 pb-1 text-[11px] font-semibold muted">
+              {tabs.length} {tabs.length === 1 ? 'Tab' : 'Tabs'}
+              <button className="tb-btn" style={{ width: 24, height: 22 }} aria-label="New tab" onClick={() => newTab()}><Plus size={14} /></button>
+            </div>
+            <div className="scroll flex-1 min-h-0">
+              {tabs.map((t) => (
+                <div key={t.id} className="saf-vtab group" data-on={t.id === active} onClick={() => setActive(t.id)} onAuxClick={(e) => e.button === 1 && closeTab(t.id)} onContextMenu={(e) => tabMenu(e, t)}>
+                  <Favicon url={t.history[t.index]} size={16} />
+                  <span className="truncate flex-1">{t.title}</span>
+                  <button className="saf-close" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}><X size={12} /></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {sidebar && (
           <div className="w-[240px] flex-none sidebar hairline-r flex flex-col">
             <div className="flex p-2 gap-1">
@@ -377,7 +443,7 @@ export default function Safari({ win }: AppProps) {
             </div>
           </div>
         )}
-        <div className="flex-1 min-w-0 relative">
+        <div ref={page} className="flex-1 min-w-0 relative" data-dark-pages={adaptiveDark}>
           {offline && external ? (
             <ErrorPage title="You Are Not Connected to the Internet" body="Golden Gate’s simulated Wi‑Fi is off. Turn it on from the menu bar or Control Center." />
           ) : url === START ? (
@@ -479,6 +545,13 @@ function SearchPage({ query, onGo }: { query: string; onGo: (u: string) => void 
   );
 }
 
+/** The plain text of a Wikipedia article, from its public API. */
+async function wikiText(lang: string, title: string): Promise<string> {
+  const r = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&origin=*&titles=${encodeURIComponent(title)}`);
+  const j = (await r.json()) as { query?: { pages?: Record<string, { extract?: string }> } };
+  return Object.values(j.query?.pages ?? {})[0]?.extract ?? '';
+}
+
 function LoadedAfter({ onLoaded, children }: { onLoaded: () => void; children: React.ReactNode }) {
   const cb = useRef(onLoaded);
   cb.current = onLoaded;
@@ -521,7 +594,7 @@ function ExternalPage({ url, onLoaded }: { url: string; onLoaded: () => void }) 
           : `${host} doesn’t allow other sites to embed it, and Golden Gate never bypasses that protection. Open it in a new browser tab instead.`
       }
     >
-      <a href={url} target="_blank" rel="noopener noreferrer" className="btn primary lg mt-5 inline-flex no-underline">
+      <a href={url} target="_blank" rel="noopener noreferrer" className="btn primary big mt-5 inline-flex no-underline">
         <ExternalLink size={14} /> Open {host} in a New Tab
       </a>
       <div className="text-[11.5px] faint mt-3 break-all">{url}</div>

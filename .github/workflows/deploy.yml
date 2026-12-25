@@ -1,0 +1,130 @@
+# Every push to main is built, tested, deployed to Firebase Hosting, and then checked on the live
+# site: the commit it reports, every file it serves, and a run through the desktop in a real browser.
+name: Deploy and verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SITE_URL: https://golden-gate-os-gb29.web.app
+  FIREBASE_PROJECT: golden-gate-os-gb29
+  # the runner's own Chrome runs the browser tests
+  PW_CHANNEL: chrome
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Build (type-check, bundle, glass check)
+        run: npm run build
+        env:
+          VITE_YOUTUBE_API_KEY: ${{ secrets.VITE_YOUTUBE_API_KEY }}
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+      - name: Unit tests
+        run: npm test
+      - name: Browser tests
+        run: |
+          npx vite preview --port 4173 --strictPort &
+          npx --yes wait-on http://localhost:4173 -t 30000
+          E2E_BASE_URL=http://localhost:4173 npm run test:e2e
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dist
+          path: frontend/dist
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: test-results
+          path: frontend/test-results
+          retention-days: 7
+
+  deploy:
+    name: Deploy to Firebase
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      deployed: ${{ steps.can.outputs.go }}
+    env:
+      SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GOLDEN_GATE_OS_GB29 }}
+      HAS_KEYS: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY != '' && secrets.VITE_YOUTUBE_API_KEY != '' }}
+      ALLOW_WITHOUT_KEYS: ${{ vars.DEPLOY_WITHOUT_API_KEYS == 'true' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: frontend/dist
+      - name: Can this repository deploy?
+        id: can
+        run: |
+          if [ -z "$SERVICE_ACCOUNT" ]; then
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Not deployed from GitHub::Add the Firebase service account once with 'firebase init hosting:github' (run in frontend/). Until then, deploy from your computer; the next job waits for it and checks the live site."
+          elif [ "$HAS_KEYS" != "true" ] && [ "$ALLOW_WITHOUT_KEYS" != "true" ]; then
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Not deployed: API keys missing::VITE_GOOGLE_MAPS_API_KEY and VITE_YOUTUBE_API_KEY are not set as repository secrets. Deploying would switch off Google Maps and YouTube search on the live site. Add them, or set the repository variable DEPLOY_WITHOUT_API_KEYS to true."
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy
+        if: steps.can.outputs.go == 'true'
+        run: |
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase.json" npx --yes firebase-tools@14 deploy --only hosting --project "$FIREBASE_PROJECT" --non-interactive --message "$GITHUB_SHA"
+      - name: Remove the credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase.json"
+
+  verify:
+    name: Verify the live site
+    needs: deploy
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # deployed by this run: the live files must be the very ones that were built and tested above
+      - uses: actions/download-artifact@v7
+        if: needs.deploy.outputs.deployed == 'true'
+        with:
+          name: dist
+          path: frontend/dist
+      - name: The live site is this commit, file by file
+        # allows ten minutes for a deployment from your own computer
+        run: node scripts/verify-live.mjs "$SITE_URL" "$GITHUB_SHA" --wait 600 --dist dist
+      - run: npm ci --no-audit --no-fund
+      - name: The new features work on the live site
+        run: npx playwright test e2e/live.spec.ts
+        env:
+          E2E_BASE_URL: ${{ env.SITE_URL }}

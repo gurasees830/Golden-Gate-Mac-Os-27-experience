@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useSystem, confirmDialog } from '../stores/system';
 import { useApps, launchableApps } from '../stores/apps';
@@ -6,13 +6,14 @@ import { useSettings } from '../stores/settings';
 import { AppIcon } from '../icons/AppIcon';
 import { SearchField } from '../components/ui';
 import { openApp } from './actions';
-import { pt } from '../lib/screen';
+import { deskSize, pt } from '../lib/screen';
 import type { AppDefinition } from '../types';
 import { Wallpaper } from './Wallpaper';
+import { useLinger } from '../lib/presence';
 
 const COLS = 7;
-const ROWS = 5;
-const PER_PAGE = COLS * ROWS;
+/** As many rows as fit between the search field and the page dots. */
+const rowsFor = (h: number) => Math.max(2, Math.min(5, Math.floor((h - 236) / 126)));
 
 export async function uninstallApp(app: AppDefinition) {
   const { showDialog } = await import('../stores/system');
@@ -52,6 +53,7 @@ export function Launchpad() {
   const [drag, setDrag] = useState<{ id: string; x: number; y: number; over: number } | null>(null);
   const wheelLock = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const shown = useLinger(open, 240);
 
   const apps = useMemo(() => {
     const list = launchableApps({ installed, removed });
@@ -64,40 +66,61 @@ export function Launchpad() {
 
   const categories = useMemo(() => ['All', ...[...new Set(apps.map((a) => a.category))].sort()], [apps]);
   const filtered = apps.filter((a) => (cat === 'All' || a.category === cat) && (!q || a.name.toLowerCase().includes(q.toLowerCase())));
+  const [rows, setRows] = useState(() => rowsFor(deskSize().h));
+  useEffect(() => {
+    const on = () => setRows(rowsFor(deskSize().h));
+    on();
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, [open]);
+  const PER_PAGE = COLS * rows;
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
 
-  useEffect(() => {
+  // a fresh start, ready for typing, before the first key can arrive
+  useLayoutEffect(() => {
     if (!open) return;
     setQ('');
     setPage(0);
     setJiggle(false);
     setCat('All');
-    setTimeout(() => inputRef.current?.focus(), 30);
+    inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (jiggle) setJiggle(false);
         else set({ launchpad: false });
       }
-      if (e.key === 'ArrowRight' && !(e.target as HTMLElement).closest('input')) setPage((p) => Math.min(p + 1, pages - 1));
-      if (e.key === 'ArrowLeft' && !(e.target as HTMLElement).closest('input')) setPage((p) => Math.max(p - 1, 0));
+      if (e.key === 'Enter' && q && filtered[0]) {
+        e.preventDefault();
+        openApp(filtered[0].id);
+      }
+      // the search field has the keyboard, so the arrows turn pages while it is empty
+      if (q) return;
+      if (e.key === 'ArrowRight') setPage((p) => Math.min(p + 1, pages - 1));
+      if (e.key === 'ArrowLeft') setPage((p) => Math.max(p - 1, 0));
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, jiggle, pages, q, filtered, set]);
 
   useEffect(() => {
     if (page >= pages) setPage(pages - 1);
   }, [pages, page]);
 
-  if (!open) return null;
+  if (!shown) return null;
 
   const onIconDown = (e: React.PointerEvent, app: AppDefinition) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     const start = pt(e);
     let started = false;
-    const longPress = window.setTimeout(() => setJiggle(true), 700);
+    let held = jiggle;
+    const longPress = window.setTimeout(() => {
+      held = true; // letting go now must not open the app
+      setJiggle(true);
+    }, 700);
     const move = (ev: PointerEvent) => {
       const p = pt(ev);
       if (!started && Math.hypot(p.x - start.x, p.y - start.y) < 6) return;
@@ -120,11 +143,10 @@ export function Launchpad() {
           ids.splice(from, 1);
           ids.splice(to, 0, d.id);
           useApps.setState({ launchpadOrder: ids });
-        } else if (!started && !jiggle) {
-          openApp(app.id);
         }
         return null;
       });
+      if (!started && !held) openApp(app.id);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -132,7 +154,8 @@ export function Launchpad() {
 
   return (
     <div
-      className="absolute inset-0 z-[8500] anim-fade"
+      className="lp"
+      data-open={open}
       onPointerDown={() => (jiggle ? setJiggle(false) : set({ launchpad: false }))}
       onWheel={(e) => {
         const now = Date.now();
@@ -146,7 +169,7 @@ export function Launchpad() {
       onContextMenu={(e) => e.preventDefault()}
     >
       <Wallpaper blur={40} dim={0.18} />
-      <div className="absolute inset-0 flex flex-col items-center pt-[52px]" style={{ color: '#fff' }}>
+      <div className="lp-stage">
         <div onPointerDown={(e) => e.stopPropagation()}>
           <SearchField ref={inputRef} width={260} value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} onClear={() => setQ('')} aria-label="Search apps" />
         </div>
@@ -154,8 +177,8 @@ export function Launchpad() {
           {categories.map((c) => (
             <button
               key={c}
-              className="h-[24px] px-3 rounded-full border-0 text-[12px] font-medium"
-              style={{ background: c === cat ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.18)', color: c === cat ? '#000' : '#fff' }}
+              className="lp-cat"
+              data-on={c === cat}
               onClick={() => {
                 setCat(c);
                 setPage(0);
@@ -166,7 +189,7 @@ export function Launchpad() {
           ))}
         </div>
         <div className="flex-1 w-full overflow-hidden relative mt-4">
-          <div className="absolute inset-0 flex transition-transform duration-500" style={{ transform: `translateX(-${page * 100}%)`, transitionTimingFunction: 'cubic-bezier(.2,.9,.25,1)' }}>
+          <div className="lp-pages" style={{ transform: `translateX(-${page * 100}%)` }}>
             {Array.from({ length: pages }, (_, pi) => (
               <div key={pi} className="w-full h-full flex-none flex justify-center">
                 <div className="grid gap-y-[18px] gap-x-[10px] content-start pt-6" style={{ gridTemplateColumns: `repeat(${COLS}, 128px)` }}>
@@ -176,8 +199,9 @@ export function Launchpad() {
                       <div
                         key={a.id}
                         data-lp-index={idx}
-                        className="flex flex-col items-center gap-[6px] relative"
-                        style={{ opacity: drag?.id === a.id ? 0.3 : 1, animation: jiggle && !a.system ? `gg-jiggle .28s ${(i % 3) * 0.05}s infinite alternate` : undefined, outline: drag && drag.over === idx && drag.id !== a.id ? '2px dashed rgba(255,255,255,.6)' : undefined, borderRadius: 18 }}
+                        className="lp-app"
+                        data-hit={(!!q && idx === 0) || undefined}
+                        style={{ opacity: drag?.id === a.id ? 0.3 : 1, ['--dx' as string]: (i % COLS) - (COLS - 1) / 2, ['--dy' as string]: Math.floor(i / COLS) - 1.5, animation: jiggle && !a.system ? `gg-jiggle .28s ${(i % 3) * 0.05}s infinite alternate` : undefined, outline: drag && drag.over === idx && drag.id !== a.id ? '2px dashed rgba(255,255,255,.6)' : undefined, borderRadius: 18 }}
                         onPointerDown={(e) => onIconDown(e, a)}
                       >
                         <div style={{ filter: 'drop-shadow(0 4px 10px rgba(0,0,0,.3))' }}>
@@ -206,7 +230,7 @@ export function Launchpad() {
           </div>
           {filtered.length === 0 && <div className="absolute inset-0 grid place-items-center text-[15px] opacity-80">No Results</div>}
         </div>
-        <div className="flex gap-[9px] pb-[110px] pt-2" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="lp-dots flex gap-[9px] mb-[88px] pt-2" onPointerDown={(e) => e.stopPropagation()}>
           {pages > 1 &&
             Array.from({ length: pages }, (_, i) => (
               <button key={i} aria-label={`Page ${i + 1}`} className="w-[8px] h-[8px] rounded-full border-0 p-0" style={{ background: i === page ? '#fff' : 'rgba(255,255,255,.4)' }} onClick={() => setPage(i)} />

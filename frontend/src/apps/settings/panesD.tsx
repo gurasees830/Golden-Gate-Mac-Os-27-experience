@@ -5,6 +5,7 @@ import { Group, Row, Toggle, Popup } from '../../components/ui';
 import { allApps, getApp } from '../../lib/appRegistry';
 import { isInstalled, useApps, installedVersion } from '../../stores/apps';
 import { AppIcon } from '../../icons/AppIcon';
+import { BUILD, checkForUpdate, installApp, installUpdate, useInstall, useUpdates } from '../../lib/updates';
 import { PaneHeader } from './Settings';
 import { useClock } from '../../lib/clock';
 import { measureStorage, exportAllData, importAllData, eraseAllData } from '../../lib/db';
@@ -217,45 +218,35 @@ export function ApplicationsPane() {
 
 export function SoftwareUpdatePane() {
   const v = useSettings((s) => s.osVersion);
-  const set = useSettings((s) => s.set);
-  const [state, setState] = useState<'idle' | 'checking' | 'available' | 'downloading' | 'ready'>('idle');
-  const [p, setP] = useState(0);
-  const latest = '27.2';
-  const upToDate = v === latest;
-  useEffect(() => {
-    if (state !== 'checking') return;
-    const t = setTimeout(() => setState(upToDate ? 'idle' : 'available'), 1600);
-    return () => clearTimeout(t);
-  }, [state, upToDate]);
-  useEffect(() => {
-    if (state !== 'downloading') return;
-    const t = setInterval(() => setP((x) => {
-      if (x >= 1) {
-        setState('ready');
-        return 1;
-      }
-      return x + 0.04;
-    }), 160);
-    return () => clearInterval(t);
-  }, [state]);
+  const { state, latest, checkedAt, offlineReady } = useUpdates();
+  const install = useInstall();
+  useEffect(() => void checkForUpdate(), []);
+  const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const id = (c: string) => c.slice(0, 7);
+  const notes = latest?.notes ?? [];
   return (
     <>
       <PaneHeader id="softwareupdate" title="Software Update">Golden Gate {v}</PaneHeader>
-      <Group footer="Updates here change the simulator’s version number and show the update experience. They don’t download or install anything on your computer.">
-        <Row label={upToDate && state !== 'checking' ? 'Your simulator is up to date' : state === 'checking' ? 'Checking for updates…' : state === 'idle' ? 'Check for simulator updates' : `Golden Gate ${latest}`} sub={state === 'available' ? 'Includes Liquid Glass refinements and bug fixes. 1.4 GB (simulated)' : state === 'downloading' ? `Preparing update… ${Math.round(p * 100)}%` : state === 'ready' ? 'Restart to finish installing.' : undefined}>
-          {state === 'idle' && <button className="btn" onClick={() => setState('checking')}>Check Now</button>}
-          {state === 'checking' && <div className="spinner" />}
-          {state === 'available' && <button className="btn primary" onClick={() => setState('downloading')}>Update Now</button>}
-          {state === 'downloading' && <div className="w-[120px] h-[6px] rounded-full bg-[var(--field)] overflow-hidden"><div className="h-full bg-[var(--accent)]" style={{ width: `${p * 100}%` }} /></div>}
-          {state === 'ready' && (
-            <button className="btn primary" onClick={async () => {
-              const ok = await confirmDialog('Restart to install Golden Gate 27.2?', 'Open windows will close.', 'Restart');
-              if (!ok) return;
-              set({ osVersion: latest });
-              void restart('update');
-            }}>Restart Now</button>
-          )}
+      <Group footer="Compares this copy with the version published on this site. Updating keeps your files, settings and windows.">
+        <Row
+          label={state === 'available' ? 'An update is ready' : state === 'checking' ? 'Checking for updates…' : state === 'installing' ? 'Installing update…' : state === 'offline' ? 'Couldn’t check for updates' : 'Golden Gate is up to date'}
+          sub={state === 'available' && latest ? `Build ${id(latest.commit)}, published ${when(latest.builtAt)}` : `This build: ${id(BUILD.commit)}${BUILD.modified ? ' with local changes' : ''}, ${when(BUILD.builtAt)}${checkedAt && state !== 'checking' ? ` · Checked ${new Date(checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}`}
+        >
+          {(state === 'checking' || state === 'installing') && <div className="spinner" />}
+          {(state === 'current' || state === 'offline' || state === 'idle') && <button className="btn" onClick={() => void checkForUpdate()}>Check Now</button>}
+          {state === 'available' && <button className="btn primary" onClick={() => void installUpdate()}>Update Now</button>}
         </Row>
+      </Group>
+      {notes.length > 0 && (
+        <Group title={state === 'available' ? 'In this update' : 'What’s new'}>
+          {notes.map((n) => <Row key={n.title} label={<span className="font-semibold">{n.title}</span>} sub={n.text} />)}
+        </Group>
+      )}
+      <Group title="On This Computer" footer="Installing adds Golden Gate to your Start menu or taskbar in a window of its own, without tabs or an address bar.">
+        <Row label="Install Golden Gate as an app" sub={install.installed ? 'You’re using the installed app' : install.offer ? 'Ready to install' : 'Use your browser’s menu ▸ Install, if it offers it'}>
+          <button className="btn" disabled={!install.offer} onClick={() => void installApp()}>Install…</button>
+        </Row>
+        <Row label="Works offline" sub={offlineReady ? 'This desktop is saved on your computer' : 'Not saved yet'} />
       </Group>
       <Group>
         <Row label="App updates" sub="Managed in the App Store.">

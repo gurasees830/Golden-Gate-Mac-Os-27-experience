@@ -7,7 +7,7 @@ import { TitleBar, useMenus, useWindow, useWindowTitle } from '../../shell/windo
 import { useWindows } from '../../stores/windows';
 import { useSettings } from '../../stores/settings';
 import { HOME, pathString, useFs } from '../../stores/fs';
-import { complete, prompt, runLine, type ShellState } from '../../lib/shell';
+import { complete, prompt, runLine, type ShellIO, type ShellState } from '../../lib/shell';
 import { openApp, openFile } from '../../shell/actions';
 
 export default function TerminalApp({ win }: AppProps) {
@@ -45,10 +45,6 @@ export default function TerminalApp({ win }: AppProps) {
 
     const s = st.current;
     st.current.env.HOME = pathString(useFs.getState().nodes, HOME);
-    let line = '';
-    let pos = 0;
-    let hIdx = -1;
-    let busy = false;
     const lastLogin = localStorage.getItem('gg-last-login');
     term.writeln(`Last login: ${lastLogin ?? new Date().toString().slice(0, 24)} on ttys00${Math.floor(Math.random() * 9)}`);
     try {
@@ -56,117 +52,210 @@ export default function TerminalApp({ win }: AppProps) {
     } catch {
       /* ignore */
     }
-    term.writeln('\x1b[2mGolden Gate Terminal — type "help" for commands. This shell only touches the simulator\'s virtual disk.\x1b[0m');
-    const P = () => prompt(s);
-    term.write(P());
+    term.writeln('\x1b[2mGolden Gate Terminal. Type "help" for commands, or "python" for a real Python prompt.\x1b[0m');
 
+    // ---- the line being typed, for whoever is reading: the shell, Python's prompt or input()
+    interface Reader {
+      prompt: string;
+      line: string;
+      pos: number;
+      history: string[];
+      at: number;
+      shell: boolean;
+      complete?: (text: string) => Promise<[string[], number]>;
+      done: (line: string | null) => void;
+    }
+    let reader: Reader | null = null;
+    let interrupt: (() => void) | null = null;
+    let typedAhead = '';
+    let tail = ''; // what a program has printed on the current line, such as the question of an input()
+    const pyHistory: string[] = [];
+    let row = 0; // rows between the start of the prompt and the cursor, for lines that wrap
     const redraw = () => {
-      term.write(`\r\x1b[K${P()}${line}`);
-      const back = line.length - pos;
-      if (back > 0) term.write(`\x1b[${back}D`);
+      if (!reader) return;
+      const cols = Math.max(2, term.cols);
+      const p = reader.prompt.replace(/\x1b\[[0-9;]*m/g, '').length;
+      const end = p + reader.line.length;
+      const at = p + reader.pos;
+      term.write(`${row ? `\x1b[${row}A` : ''}\r\x1b[J${reader.prompt}${reader.line}${end % cols === 0 ? '\r\n' : ''}`);
+      const up = Math.floor(end / cols) - Math.floor(at / cols);
+      row = Math.floor(at / cols);
+      term.write(`${up ? `\x1b[${up}A` : ''}\r${at % cols ? `\x1b[${at % cols}C` : ''}`);
+    };
+    const readLine = (p: string, opts: { shell?: boolean; complete?: Reader['complete']; history?: string[]; before?: string } = {}) =>
+      new Promise<string | null>((done) => {
+        reader = { prompt: (opts.before ?? '') + p, line: '', pos: 0, history: opts.history ?? [], at: -1, shell: !!opts.shell, complete: opts.complete, done };
+        row = 0;
+        term.write(p);
+        if (typedAhead) {
+          const t = typedAhead;
+          typedAhead = '';
+          void feed(t);
+        }
+      });
+    const finish = (value: string | null) => {
+      const r = reader!;
+      reader = null;
+      r.done(value);
     };
 
-    const io = {
+    let closed = false;
+    const io: ShellIO = {
       clear: () => term.clear(),
       exit: () => void useWindows.getState().close(win.id, true),
       open: (id: string, app?: string) => openFile(id, app),
       openApp: (id: string) => openApp(id),
+      tty: {
+        write: (t) => {
+          if (closed) return;
+          term.write(t.replace(/\r?\n/g, '\r\n'));
+          tail = (tail + t).split('\n').pop()!.replace(/^.*\r(?:\x1b\[K)?/, '');
+        },
+        readLine: (p, c) => {
+          const before = tail;
+          tail = '';
+          return readLine(p, { complete: c, history: c ? pyHistory : [], before });
+        },
+        onInterrupt: (fn) => (interrupt = fn),
+      },
     };
 
-    const disp = term.onData(async (data) => {
-      if (busy) return;
-      if (data === '\r') {
-        term.write('\r\n');
-        const cmd = line;
-        line = '';
-        pos = 0;
-        hIdx = -1;
-        busy = true;
+    const loop = async () => {
+      while (!closed) {
+        const cmd = await readLine(prompt(s), { shell: true, history: s.history });
+        if (cmd === null) return io.exit();
         try {
           const out = await runLine(cmd, s, io);
-          if (out) term.write(out.replace(/\n/g, '\r\n') + '\r\n');
+          if (closed) return;
+          if (out) term.write(out.replace(/\r?\n/g, '\r\n') + '\r\n');
         } catch (e) {
           term.write(`\x1b[31m${(e as Error).message}\x1b[0m\r\n`);
         }
-        busy = false;
-        term.write(P());
-        return;
       }
-      if (data === '\x7f') {
-        if (pos > 0) {
-          line = line.slice(0, pos - 1) + line.slice(pos);
-          pos--;
-          redraw();
-        }
-        return;
-      }
+    };
+
+    const insert = (text: string) => {
+      const r = reader!;
+      r.line = r.line.slice(0, r.pos) + text + r.line.slice(r.pos);
+      r.pos += text.length;
+      redraw();
+    };
+    const feed = async (data: string): Promise<void> => {
+      const r = reader;
       if (data === '\x03') {
-        term.write('^C\r\n' + P());
-        line = '';
-        pos = 0;
+        term.write('^C\r\n');
+        if (!r) interrupt?.();
+        else if (r.shell) finish('');
+        else if (interrupt && !r.complete) {
+          // Ctrl+C at an input() question stops the program
+          finish(null);
+          interrupt();
+        } else finish('');
         return;
       }
-      if (data === '\x0c') {
-        term.clear();
-        redraw();
+      if (!r) {
+        typedAhead += data; // keep what is typed while a program runs for the next prompt
         return;
       }
-      if (data === '\x01') {
-        pos = 0;
-        redraw();
-        return;
+      if (/[\r\n]/.test(data) && data.length > 1) {
+        // several pasted lines run one after another
+        const [first, ...rest] = data.split(/\r\n|\r|\n/);
+        if (first) insert(first.replace(/\t/g, '    ').replace(/[\x00-\x1f]/g, ''));
+        typedAhead = rest.join('\r') + typedAhead;
+        return feed('\r');
       }
-      if (data === '\x05') {
-        pos = line.length;
-        redraw();
-        return;
-      }
-      if (data === '\x15') {
-        line = line.slice(pos);
-        pos = 0;
-        redraw();
-        return;
-      }
-      if (data === '\t') {
-        const r = complete(line, s);
-        if (r.options.length > 1) {
-          term.write('\r\n' + r.options.join('  ') + '\r\n');
+      switch (data) {
+        case '\r':
+          r.pos = r.line.length;
+          redraw();
+          term.write('\r\n');
+          if (r.complete && r.line.trim()) r.history.push(r.line);
+          finish(r.line);
+          return;
+        case '\x04': // Ctrl+D
+          if (r.line) return;
+          term.write('\r\n');
+          finish(null);
+          return;
+        case '\x7f':
+          if (r.pos > 0) {
+            r.line = r.line.slice(0, r.pos - 1) + r.line.slice(r.pos);
+            r.pos--;
+            redraw();
+          }
+          return;
+        case '\x1b[3~':
+          r.line = r.line.slice(0, r.pos) + r.line.slice(r.pos + 1);
+          return redraw();
+        case '\x17': {
+          const left = r.line.slice(0, r.pos).replace(/\S+\s*$/, '');
+          r.line = left + r.line.slice(r.pos);
+          r.pos = left.length;
+          return redraw();
         }
-        line = r.line;
-        pos = line.length;
-        redraw();
-        return;
-      }
-      if (data === '\x1b[A' || data === '\x1b[B') {
-        const h = s.history;
-        if (!h.length) return;
-        if (data === '\x1b[A') hIdx = hIdx === -1 ? h.length - 1 : Math.max(0, hIdx - 1);
-        else hIdx = hIdx === -1 ? -1 : hIdx + 1 >= h.length ? -1 : hIdx + 1;
-        line = hIdx === -1 ? '' : h[hIdx];
-        pos = line.length;
-        redraw();
-        return;
-      }
-      if (data === '\x1b[D') {
-        if (pos > 0) {
-          pos--;
-          term.write(data);
+        case '\x0c':
+          row = 0;
+          term.clear();
+          return redraw();
+        case '\x01':
+        case '\x1b[H':
+          r.pos = 0;
+          return redraw();
+        case '\x05':
+        case '\x1b[F':
+          r.pos = r.line.length;
+          return redraw();
+        case '\x15':
+          r.line = r.line.slice(r.pos);
+          r.pos = 0;
+          return redraw();
+        case '\t': {
+          if (r.shell) {
+            const c = complete(r.line, s);
+            if (c.options.length > 1) {
+              term.write('\r\n' + c.options.join('  ') + '\r\n');
+              row = 0;
+            }
+            r.line = c.line;
+            r.pos = r.line.length;
+            return redraw();
+          }
+          if (!r.complete) return;
+          if (!r.line.slice(0, r.pos).trim()) return insert('    '); // Tab indents at the start of a line
+          const [options, start] = await r.complete(r.line.slice(0, r.pos));
+          if (reader !== r) return;
+          if (options.length === 1) {
+            const left = r.line.slice(0, start) + options[0];
+            r.line = left + r.line.slice(r.pos);
+            r.pos = left.length;
+          } else if (options.length) {
+            term.write('\r\n' + options.slice(0, 40).join('  ') + '\r\n');
+            row = 0;
+          }
+          return redraw();
         }
-        return;
-      }
-      if (data === '\x1b[C') {
-        if (pos < line.length) {
-          pos++;
-          term.write(data);
+        case '\x1b[A':
+        case '\x1b[B': {
+          const h = r.history;
+          if (!h.length) return;
+          if (data === '\x1b[A') r.at = r.at === -1 ? h.length - 1 : Math.max(0, r.at - 1);
+          else r.at = r.at === -1 || r.at + 1 >= h.length ? -1 : r.at + 1;
+          r.line = r.at === -1 ? '' : h[r.at];
+          r.pos = r.line.length;
+          return redraw();
         }
-        return;
+        case '\x1b[D':
+          if (r.pos > 0) r.pos--;
+          return redraw();
+        case '\x1b[C':
+          if (r.pos < r.line.length) r.pos++;
+          return redraw();
       }
       if (data.startsWith('\x1b')) return;
-      const clean = data.replace(/[\r\n]+/g, ' ').replace(/[\x00-\x1f]/g, '');
-      line = line.slice(0, pos) + clean + line.slice(pos);
-      pos += clean.length;
-      redraw();
-    });
+      insert(data.replace(/[\x00-\x1f]/g, ''));
+    };
+    const disp = term.onData((d) => void feed(d));
+    void loop();
 
     const ro = new ResizeObserver(() => {
       try {
@@ -177,6 +266,8 @@ export default function TerminalApp({ win }: AppProps) {
     });
     ro.observe(host.current!);
     return () => {
+      closed = true;
+      io.cleanup?.();
       disp.dispose();
       ro.disconnect();
       term.dispose();

@@ -72,6 +72,7 @@ export default function Stickies({ win }: AppProps) {
         </div>
       </DragRegion>
       <textarea
+        data-first
         aria-label="Sticky note"
         className="flex-1 w-full resize-none border-0 outline-none bg-transparent p-2 text-[13px] leading-snug selectable"
         style={{ fontFamily: '"Marker Felt", "Segoe Print", "Comic Sans MS", var(--font)' }}

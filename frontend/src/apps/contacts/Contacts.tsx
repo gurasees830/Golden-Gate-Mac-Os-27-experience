@@ -9,6 +9,7 @@ import { confirmDialog, promptDialog, useSystem } from '../../stores/system';
 import { openApp } from '../../shell/actions';
 import { copyText, saveToHost } from '../../lib/download';
 import { pt } from '../../lib/screen';
+import { plural } from '../../lib/format';
 
 const COLORS = ['#ff9f0a', '#ff375f', '#bf5af2', '#5e5ce6', '#0a84ff', '#30d158', '#64d2ff', '#a2845e'];
 
@@ -99,7 +100,7 @@ export default function Contacts({ win }: AppProps) {
         </div>
         <div className="h-[34px] hairline-t flex items-center px-2 gap-1">
           <button className="tb-btn" aria-label="Add contact" onClick={add}><Plus size={15} /></button>
-          <span className="text-[11px] muted ml-auto pr-2">{list.length} cards</span>
+          <span className="text-[11px] muted ml-auto pr-2">{plural(list.length, 'card')}</span>
         </div>
       </div>
       <div className="flex-1 min-w-0 flex flex-col app-surface">

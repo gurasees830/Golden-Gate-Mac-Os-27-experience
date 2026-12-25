@@ -1,19 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-
-/** Boot to the desktop as the guest account (first run shows onboarding). */
-async function bootToDesktop(page: Page) {
-  await page.goto('/');
-  const skip = page.getByText('Skip — continue as Guest');
-  const login = page.getByRole('button', { name: /^Log in as/ });
-  await expect(skip.or(login)).toBeVisible({ timeout: 20_000 });
-  if (await skip.isVisible()) await skip.click();
-  else await login.click();
-  await expect(page.locator('[aria-label="Finder"][role="button"]')).toBeVisible({ timeout: 20_000 });
-  await page.waitForTimeout(800);
-}
-
-const dock = (page: Page, name: string) => page.locator(`[aria-label="${name}"][role="button"]`);
-const focused = (page: Page) => page.locator('.window.focused').last();
+import { test, expect } from '@playwright/test';
+import { bootToDesktop, dock, focused } from './helpers';
 
 test.describe('Golden Gate desktop simulator', () => {
   test('boots, shows menu bar, Dock and desktop items without errors', async ({ page }) => {
@@ -31,7 +17,7 @@ test.describe('Golden Gate desktop simulator', () => {
     await focused(page).locator('.sb-item', { hasText: 'Wallpaper' }).click();
     await focused(page).locator('button[title="Silk Folds"]').click();
     await focused(page).locator('.sb-item', { hasText: 'Appearance' }).click();
-    await focused(page).getByText('dark', { exact: true }).click();
+    await focused(page).getByRole('button', { name: 'dark', exact: true }).first().click();
     await expect(page.locator('[data-theme="dark"]').first()).toBeAttached();
 
     await page.waitForTimeout(800); // let IndexedDB persistence flush
@@ -73,7 +59,8 @@ test.describe('Golden Gate desktop simulator', () => {
     await page.waitForTimeout(300);
     await page.keyboard.type('12*7');
     await expect(page.getByText('= 84').first()).toBeVisible();
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape'); // clears the text
+    await page.keyboard.press('Escape'); // closes Spotlight
     await page.keyboard.press('Control+Space');
     await page.waitForTimeout(300);
     await page.keyboard.type('Calculator');

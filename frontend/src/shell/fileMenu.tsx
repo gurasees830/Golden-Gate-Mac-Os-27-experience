@@ -4,7 +4,7 @@ import { useSystem, promptDialog } from '../stores/system';
 import { useSettings } from '../stores/settings';
 import { appsForMime, appForMime, getApp } from '../lib/appRegistry';
 import { isInstalled } from '../stores/apps';
-import { moveToTrash, openApp, openFile } from './actions';
+import { moveToTrash, openApp, openFile, openSiri } from './actions';
 import { compress, extract } from '../lib/archive';
 import { saveToHost } from '../lib/download';
 
@@ -64,6 +64,7 @@ export function fileContextItems(ids: string[], opts: { onRename?: (id: string) 
     ...(single?.mime === 'application/zip' ? [{ label: 'Expand Archive', action: () => void extract(single.id).then((f) => sys.showToast(`Expanded into “${f.name}”`)) } as MenuItem] : []),
     { label: 'Duplicate', action: () => void fs.copy(ids, opts.folderId) },
     { label: 'Quick Look', shortcut: 'space', action: () => sys.set({ quickLook: ids[0] }) },
+    ...(single?.kind === 'file' && useSettings.getState().siri.enabled ? [{ label: 'Ask Siri…', action: () => openSiri({ kind: 'file', name: single.name, text: '', fileId: single.id }) } as MenuItem] : []),
     { separator: true },
     { label: `Copy${single ? ` “${single.name}”` : ''}`, action: () => sys.set({ fsClipboard: { ids, mode: 'copy' } }) },
     ...(single?.kind === 'file' ? [{ label: 'Export to Your Computer…', action: () => void downloadNode(single.id) } as MenuItem] : []),
